@@ -1,0 +1,9 @@
+{
+  "name": "coaster-rush",
+  "version": "1.0.0",
+  "description": "COASTER RUSH - endless runner su montagne russe, HTML5 per CrazyGames",
+  "type": "module",
+  "scripts": {
+    "serve": "python -m http.server 8080"
+  }
+}

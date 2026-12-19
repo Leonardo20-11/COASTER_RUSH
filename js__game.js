@@ -1,0 +1,487 @@
+// ============================================================
+// Game: orchestratore principale.
+// Stati: attract (home 3D), playing, dying, gameover, paused.
+// ============================================================
+import * as THREE from 'three';
+import { EffectComposer } from './vendor__addons__postprocessing__EffectComposer.js';
+import { RenderPass } from './vendor__addons__postprocessing__RenderPass.js';
+import { UnrealBloomPass } from './vendor__addons__postprocessing__UnrealBloomPass.js';
+import { OutputPass } from './vendor__addons__postprocessing__OutputPass.js';
+
+import { MAPS, getMap, LANE_WIDTH, START_SPEED, MAX_SPEED, SPEED_RAMP,
+         GRAVITY, JUMP_VELOCITY, SCORE_PER_METER, COIN_SCORE } from './js__config.js';
+import { Track } from './js__track.js';
+import { Scenery } from './js__scenery.js';
+import { Rocket } from './js__rocket.js';
+import { Obstacles } from './js__obstacles.js';
+import { ParticleSystem } from './js__particles.js';
+import * as audio from './js__audio.js';
+import * as sfx from './js__audio.js';
+import * as sdk from './js__sdk.js';
+import * as save from './js__save.js';
+
+const AD_INTERVAL = 75;         // secondi tra midgame ad
+const AD_FIRST = 45;
+
+export class Game {
+  constructor(container, input, ui) {
+    this.container = container;
+    this.input = input;
+    this.ui = ui;
+    this.state = 'boot';
+    this.mapIdx = 0;
+    this.world = null;
+    this.clock = new THREE.Clock();
+    this._tmpV = new THREE.Vector3();
+    this._tmpV2 = new THREE.Vector3();
+    this.adTimer = 0;
+    this.adsShown = 0;
+    this._bindInput();
+    this._onResize = this._onResize.bind(this);
+    window.addEventListener('resize', this._onResize);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.state === 'playing') this.pause();
+    });
+  }
+
+  _bindInput() {
+    this.input.onAction = (a) => this._action(a);
+  }
+
+  _action(a) {
+    if (this.state === 'playing') {
+      if (a === 'left') this._lane(-1);
+      else if (a === 'right') this._lane(1);
+      else if (a === 'jump') this._jump();
+      else if (a === 'duck') { /* gestito da duckHeld */ }
+      else if (a === 'pause') this.pause();
+      else if (a === 'mute') this.ui.cb?.onMuteToggle?.();
+    } else if (this.state === 'paused') {
+      if (a === 'pause') this.resume();
+    }
+  }
+
+  // ---------------- inizializzazione ----------------
+  async init() {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.info.autoReset = true;
+    
+    this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.container.appendChild(this.renderer.domElement);
+
+    this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1800);
+    this.camera.position.set(0, 4, -8);
+
+    // composer con bloom
+    this.composer = new EffectComposer(this.renderer);
+    this.renderPass = new RenderPass(null, this.camera);
+    this.composer.addPass(this.renderPass);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.10, 0.28, 0.92);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+
+    this._onResize();
+    this.mapIdx = save.getSave().lastMap;
+    this.buildWorld(this.mapIdx);
+    this.state = 'attract';
+    this.attractS = 0;
+  }
+
+  // costruisce una scena completa per la mappa (condivisa da home e gameplay)
+  buildWorld(idx) {
+    this.mapIdx = idx;
+    const map = getMap(idx);
+    // dispose mondo precedente
+    if (this.world) {
+      this.world.scene.traverse(o => {
+        o.geometry?.dispose?.();
+        if (o.material) {
+          (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose?.());
+        }
+      });
+    }
+    const scene = new THREE.Scene();
+    // gap function: obstacles non ancora creato -> usa closure
+    let obstaclesRef = null;
+    const track = new Track(scene, map, (s) => obstaclesRef ? obstaclesRef.isGap(s) : false);
+    const particles = new ParticleSystem(scene);
+    const scenery = new Scenery(scene, track, map, particles);
+    const rocket = new Rocket(scene, map, particles);
+    const obstacles = new Obstacles(scene, track, map, particles);
+    obstaclesRef = obstacles;
+    scenery.buildStartArch(8);
+
+    this.world = { scene, track, scenery, rocket, obstacles, particles, map };
+    this.renderPass.scene = scene;
+
+    // stato di corsa
+    this.playerS = 0;
+    this.speed = START_SPEED;
+    this.laneIdx = 0;
+    this.laneX = 0;
+    this.laneVel = 0;
+    this.jumpY = 0;
+    this.vy = 0;
+    this.duck = false;
+    this.score = 0;
+    this.coinsRun = 0;
+    this.shake = 0;
+    this.timeScale = 1;
+    this.dieT = 0;
+    this._frame = track.sample(0, track._out);
+  }
+
+  // ---------------- controlli ----------------
+  _lane(dir) {
+    const ni = THREE.MathUtils.clamp(this.laneIdx + dir, -1, 1);
+    if (ni !== this.laneIdx) {
+      this.laneIdx = ni;
+      sfx.sfx.lane();
+      // scia laterale
+      this.world.particles.burst(
+        this.world.rocket.group.position, 6, this.world.map.neonColors[1], 3, 0.8, 0.4, 3);
+    }
+  }
+
+  _jump() {
+    if (this.jumpY <= 0.01) {
+      this.vy = JUMP_VELOCITY;
+      this.jumpY = 0.01;
+      sfx.sfx.jump();
+      // polvere ai piedi
+      const p = this.world.rocket.group.position;
+      this.world.particles.burst(p, 10, 0xffffff, 4, 0.9, 0.4, 5);
+    }
+  }
+
+  startRun() {
+    const s = save.getSave();
+    this.buildWorld(s.lastMap); // ricostruisce fresco (no istanze rimaste)
+    this.state = 'playing';
+    this.ui.showHUD();
+    this.ui.hudBest(save.getBest(this.mapIdx));
+    this.ui.hudScore(0); this.ui.hudCoins(0);
+    this.adTimer = 0; this.adsShown = 0;
+    audio.startMusic(this.world.map);
+    sdk.gameplayStart();
+    // posiziona subito
+    this._updatePlayer(0.016);
+  }
+
+  toHome() {
+    this.state = 'attract';
+    this.ui.hideHUD();
+    this.ui.hidePause();
+    this.ui.show('home');
+    this.ui.refreshHome();
+    audio.stopMusic();
+    audio.setHum(0, 0);
+    sdk.gameplayStop();
+    this.attractS = 0;
+    // riporta il razzo in posizione di attrazione
+    this.buildWorld(save.getSave().lastMap);
+    this.state = 'attract';
+  }
+
+  toMaps() {
+    this.state = 'maps';
+    this.ui.hideHUD();
+    this.ui.hidePause();
+    this.ui.show('maps');
+    this.ui.rebuildMapCards();
+    audio.stopMusic();
+    audio.setHum(0, 0);
+    sdk.gameplayStop();
+  }
+
+  playMap(idx) {
+    save.setLastMap(idx);
+    this.startRun();
+  }
+
+  pause() {
+    if (this.state !== 'playing') return;
+    this.state = 'paused';
+    this.ui.showPause();
+    audio.stopMusic();
+    audio.setHum(0, 0);
+    sdk.gameplayStop();
+  }
+
+  resume() {
+    if (this.state !== 'paused') return;
+    this.state = 'playing';
+    this.ui.hidePause();
+    audio.startMusic(this.world.map);
+    sdk.gameplayStart();
+  }
+
+  // ---------------- game over ----------------
+  _die(cause) {
+    if (this.state !== 'playing') return;
+    this.state = 'dying';
+    this.dieT = 0;
+    this.timeScale = 0.25;
+    this.shake = 1.2;
+    sfx.sfx.crash();
+    audio.stopMusic();
+    audio.setHum(0, 0);
+    const w = this.world;
+    w.rocket.explode(w.particles);
+    this._dieCause = cause;
+  }
+
+  _finishGameOver() {
+    const dist = Math.floor(this.playerS * SCORE_PER_METER);
+    const score = dist + this.coinsRun * COIN_SCORE;
+    const idx = this.mapIdx;
+    const prevBest = save.getBest(idx);
+    const isRecord = score > prevBest && score > 0;
+    if (isRecord) save.setBest(idx, score);
+    save.addCoins(this.coinsRun);
+    save.setLastMap(idx);
+    this.state = 'gameover';
+    this.ui.hideHUD();
+    this.ui.gameOver({
+      score, best: Math.max(prevBest, score), isRecord,
+      coins: this.coinsRun, mapIdx: idx,
+      canDouble: sdk.isAvailable(),
+    });
+    sdk.gameplayStop();
+    // resta in attract dietro il game over
+  }
+
+  async doubleCoins() {
+    const ok = await sdk.showAd('rewarded');
+    if (ok) {
+      const bonus = this.coinsRun;
+      save.addCoins(bonus);
+      this.ui.toast(`+${bonus} monete! Grazie per la pubblicità`);
+      sfx.sfx.coin();
+    } else {
+      this.ui.toast('Pubblicità non completata');
+    }
+  }
+
+  async midgameAd() {
+    if (!sdk.isAvailable() || this.state !== 'playing') return;
+    this.pause();
+    await sdk.showAd('midgame');
+    if (this.state === 'paused') this.resume();
+  }
+
+  // ---------------- loop ----------------
+  _onResize() {
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+  }
+
+  update() {
+    const rawDt = Math.min(this.clock.getDelta(), 0.05);
+    const dt = rawDt * this.timeScale;
+    const w = this.world;
+    if (!w) return;
+
+    if (this.state === 'attract' || this.state === 'maps' || this.state === 'gameover') {
+      // scorrimento lento cinematografico per home/mappe
+      this.attractS += dt * 3;
+      this._updatePlayer(Math.min(dt, 0.05), true);
+      w.scenery.update(this.attractS, rawDt, this.camera);
+      w.particles.update(rawDt);
+      w.track.update(this.attractS);
+      w.obstacles.ensure(this.attractS);
+      this._updateCamera(rawDt, true);
+    } else if (this.state === 'playing') {
+      this._updatePlaying(rawDt, dt);
+    } else if (this.state === 'dying') {
+      this.dieT += rawDt;
+      // il razzo sparato in alto ruota
+      if (w.rocket.group.visible) {
+        w.rocket.group.visible = true;
+        w.rocket.group.position.y += rawDt * 8 * this.timeScale;
+        w.rocket.group.rotation.z += rawDt * 9;
+        w.rocket.group.rotation.x += rawDt * 5;
+      }
+      w.particles.update(rawDt);
+      w.scenery.update(this.playerS, rawDt, this.camera);
+      this._updateCamera(rawDt, false);
+      this.timeScale = Math.min(1, this.timeScale + rawDt * 1.2);
+      if (this.dieT > 1.1) {
+        this.state = 'gameoverPending';
+        this._finishGameOver();
+      }
+    } else if (this.state === 'paused') {
+      // niente update mondo
+    }
+
+    // render
+    this.composer.render();
+  }
+
+  _updatePlaying(rawDt, dt) {
+    const w = this.world;
+    // velocità
+    this.speed = Math.min(MAX_SPEED, this.speed + SPEED_RAMP * dt);
+    this.playerS += this.speed * dt;
+    this.score = this.playerS * SCORE_PER_METER;
+
+    // corsia: interpolazione fluida
+    const targetX = this.laneIdx * LANE_WIDTH;
+    const prevX = this.laneX;
+    this.laneX += (targetX - this.laneX) * Math.min(1, dt * 11);
+    this.laneVel = (this.laneX - prevX) / Math.max(dt, 0.001);
+
+    // salto
+    if (this.jumpY > 0 || this.vy > 0) {
+      this.jumpY += this.vy * dt;
+      this.vy -= GRAVITY * dt;
+      if (this.jumpY <= 0) { this.jumpY = 0; this.vy = 0; }
+    }
+    // duck
+    this.duck = this.input.duckHeld && this.jumpY <= 0.01;
+    if (this.duck && !this._wasDuck) sfx.sfx.duck();
+    this._wasDuck = this.duck;
+
+    // frame del binario
+    const frame = w.track.sample(this.playerS, w.track._out);
+    const height = this.duck ? 1.0 : 2.1;
+
+    // aggiorna mondo
+    w.track.update(this.playerS);
+    w.obstacles.setSpeed(this.speed);
+    w.obstacles.ensure(this.playerS);
+    w.scenery.update(this.playerS, rawDt, this.camera);
+    w.particles.update(rawDt);
+
+    // posizioni monete/ostacoli
+    const rocketPos = this._tmpV.copy(frame.pos)
+      .addScaledVector(frame.right, this.laneX)
+      .addScaledVector(frame.up, this.jumpY + 1.2);
+    w.obstacles.update(this.playerS, rocketPos, this.speed);
+
+    // raccolta monete
+    const got = w.obstacles.collect(this.playerS, rocketPos.x, rocketPos.y, rocketPos.z);
+    if (got > 0) {
+      this.coinsRun += got;
+      sfx.sfx.coin();
+      this.ui.hudCoins(this.coinsRun);
+    }
+
+    // collisione
+    const hit = w.obstacles.checkCollision({
+      s: this.playerS,
+      laneX: this.laneX,
+      bottom: this.jumpY,
+      top: this.jumpY + height,
+    });
+    if (hit) { this._die(hit.type); return; }
+
+    // razzo
+    w.rocket.update(frame, {
+      laneX: this.laneX, laneVel: this.laneVel,
+      jumpY: this.jumpY, vy: this.vy, duck: this.duck,
+      speedNorm: (this.speed - START_SPEED) / (MAX_SPEED - START_SPEED),
+      t: performance.now() / 1000,
+    }, rawDt);
+
+    // HUD
+    this.ui.hudScore(this.score);
+
+    // audio motore
+    const sn = (this.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
+    audio.setHum(0.5 + sn * 0.5, sn);
+
+    // speed lines
+    w.particles.setSpeedLines(sn > 0.45, this.camera, sn, new THREE.Color(w.map.trailColor).getHex());
+
+    // camera
+    this._updateCamera(rawDt, false);
+
+    // annuncio midgame periodico
+    this.adTimer += rawDt;
+    const nextAd = this.adsShown === 0 ? AD_FIRST : AD_INTERVAL;
+    if (this.adTimer > nextAd && sdk.isAvailable()) {
+      this.adTimer = 0;
+      this.adsShown++;
+      this.midgameAd();
+    }
+  }
+
+  _updatePlayer(dt, attract = false) {
+    const w = this.world;
+    const s = attract ? this.attractS : this.playerS;
+    const frame = w.track.sample(s, w.track._out);
+    const opts = {
+      laneX: attract ? Math.sin(performance.now() / 3000) * LANE_WIDTH * 0.6 : this.laneX,
+      laneVel: 0,
+      jumpY: attract ? Math.abs(Math.sin(performance.now() / 1400)) * 0.8 : this.jumpY,
+      vy: 0, duck: false,
+      speedNorm: attract ? 0.35 : (this.speed - START_SPEED) / (MAX_SPEED - START_SPEED),
+      t: performance.now() / 1000,
+    };
+    if (!w.rocket.group.visible) w.rocket.group.visible = true;
+    w.rocket.update(frame, opts, dt);
+    if (!attract) this._frame = frame;
+  }
+
+  _updateCamera(rawDt, attract) {
+    const w = this.world;
+    const s = attract ? this.attractS : this.playerS;
+    const frame = w.track.sample(s, w.track._out);
+    const speedNorm = attract ? 0.3 : (this.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
+
+    // scossa
+    this.shake = Math.max(0, this.shake - rawDt * 2.2);
+    const sh = this.shake * this.shake;
+    const sx = (Math.random() - 0.5) * sh * 0.9;
+    const sy = (Math.random() - 0.5) * sh * 0.9;
+
+    const back = 8.4 + speedNorm * 1.6;
+    const up = 3.6 + speedNorm * 0.5;
+    const lookAhead = 12 + speedNorm * 6;
+
+    this._tmpV.copy(frame.pos)
+      .addScaledVector(frame.tan, -back)
+      .addScaledVector(frame.up, up)
+      .addScaledVector(frame.right, (attract ? 0 : this.laneX) * 0.55);
+
+    // attract: orbita lenta
+    if (attract) {
+      const t = performance.now() / 10000;
+      const cx = Math.cos(t) * 3, cy = Math.sin(t * 0.7) * 1.5;
+      this._tmpV.addScaledVector(frame.right, cx).addScaledVector(frame.up, cy);
+    }
+
+    this.camera.position.copy(this._tmpV);
+    this.camera.position.x += sx; this.camera.position.y += sy;
+
+    // lookAt: davanti al razzo
+    this._tmpV2.copy(frame.pos)
+      .addScaledVector(frame.tan, lookAhead)
+      .addScaledVector(frame.up, 1.4)
+      .addScaledVector(frame.right, (attract ? 0 : this.laneX) * 0.9);
+    this.camera.up.set(0, 1, 0);
+    // roll camera con la curva
+    this.camera.up.applyAxisAngle(frame.tan, -frame.bank * 0.5);
+    this.camera.lookAt(this._tmpV2);
+
+    // FOV dinamico
+    const targetFov = 64 + speedNorm * 20 + sh * 6;
+    this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, rawDt * 5);
+    this.camera.updateProjectionMatrix();
+  }
+
+  dispose() {
+    window.removeEventListener('resize', this._onResize);
+    this.renderer.dispose();
+  }
+}
