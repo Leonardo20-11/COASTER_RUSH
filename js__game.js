@@ -164,6 +164,8 @@ export class Game {
     const s = save.getSave();
     this.buildWorld(s.lastMap); // ricostruisce fresco (no istanze rimaste)
     this.state = 'playing';
+    // Nasconde home/mappe/game over: altrimenti il gioco parte dietro al menu.
+    this.ui.show('game');
     this.ui.showHUD();
     this.ui.hudBest(save.getBest(this.mapIdx));
     this.ui.hudScore(0); this.ui.hudCoins(0);
