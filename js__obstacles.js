@@ -59,7 +59,7 @@ function signTexture(kind) {
       g.beginPath(); g.moveTo(158, 78); g.lineTo(192, 108); g.lineTo(158, 138); g.stroke();
     }
     g.font = 'bold 36px Arial, sans-serif'; g.textAlign = 'center';
-    g.fillText(kind === 'jump' ? 'SALTA' : kind === 'duck' ? 'ABBASSATI' : 'SPOSTATI', 128, 214);
+    g.fillText(kind === 'jump' ? 'JUMP' : kind === 'duck' ? 'DUCK' : 'MOVE', 128, 214);
   });
 }
 
@@ -69,7 +69,7 @@ function bannerTexture() {
     g.fillStyle = '#17191b'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffcf1f'; g.fillRect(8, 8, w - 16, h - 16);
     g.fillStyle = '#17191b'; g.font = 'bold 58px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('\u25BC  ABBASSATI  \u25BC', w / 2, h / 2 + 3);
+    g.fillText('\u25BC  DUCK  \u25BC', w / 2, h / 2 + 3);
   });
 }
 

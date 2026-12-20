@@ -1,5 +1,5 @@
 // ============================================================
-// Input: tastiera (frecce/WASD/spazio) + touch (pulsanti + swipe)
+// Input: arrow keys / WASD + touch controls and swipe
 // ============================================================
 
 export class Input {
@@ -16,7 +16,7 @@ export class Input {
     const map = {
       ArrowLeft: 'left', KeyA: 'left',
       ArrowRight: 'right', KeyD: 'right',
-      ArrowUp: 'jump', Space: 'jump', KeyW: 'jump',
+      ArrowUp: 'jump', KeyW: 'jump',
     };
     window.addEventListener('keydown', (e) => {
       if (e.repeat) { if (map[e.code] === 'jump') e.preventDefault(); return; }

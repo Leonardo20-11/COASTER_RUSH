@@ -68,8 +68,8 @@ export class UI {
   refreshHome() {
     const s = save.getSave();
     const best = Math.max(...s.best);
-    $('home-best').textContent = best > 0 ? best.toLocaleString('it-IT') : '—';
-    $('home-coins').textContent = s.coins.toLocaleString('it-IT');
+    $('home-best').textContent = best > 0 ? best.toLocaleString('en-US') : '—';
+    $('home-coins').textContent = s.coins.toLocaleString('en-US');
     $('home-map-name').textContent = MAPS[s.lastMap].name;
   }
 
@@ -103,10 +103,10 @@ export class UI {
           <div class="map-name">${map.name}</div>
           <div class="map-tag">${map.tagline}</div>
           <div class="map-meta">
-            <span class="map-record">${best > 0 ? '★ ' + best.toLocaleString('it-IT') : 'Nessun record'}</span>
+            <span class="map-record">${best > 0 ? '★ ' + best.toLocaleString('en-US') : 'No best score yet'}</span>
           </div>
           <button class="map-btn ${unlocked ? 'play' : affordable ? 'unlock' : 'locked'}">
-            ${unlocked ? 'GIOCA' : affordable ? `SBLOCCA · ${map.cost} ◉` : `${map.cost} ◉`}
+            ${unlocked ? 'PLAY' : affordable ? `UNLOCK · ${map.cost} ◉` : `${map.cost} ◉`}
           </button>
         </div>`;
 
@@ -114,7 +114,7 @@ export class UI {
       const tryPlay = () => {
         if (save.isUnlocked(i)) { sfx.click(); this.cb.onPlay(i); return true; }
         if (save.canAfford(map.cost)) { this.cb.onUnlock(i, card); return true; }
-        sfx.click(); this.toast('Monete insufficienti!');
+        sfx.click(); this.toast('Not enough coins!');
         return false;
       };
       btn.addEventListener('click', (e) => {
@@ -153,14 +153,14 @@ export class UI {
       card.querySelector('.map-lock')?.remove();
       const btn = card.querySelector('.map-btn');
       btn.className = 'map-btn play';
-      btn.textContent = 'GIOCA';
+      btn.textContent = 'PLAY';
     }, 1100);
   }
 
   // ---------- HUD ----------
-  hudScore(v) { $('hud-score').textContent = Math.floor(v).toLocaleString('it-IT'); }
+  hudScore(v) { $('hud-score').textContent = Math.floor(v).toLocaleString('en-US'); }
   hudCoins(v) { $('hud-coins').textContent = '+' + v; }
-  hudBest(v) { $('hud-best').textContent = 'Record ' + v.toLocaleString('it-IT'); }
+  hudBest(v) { $('hud-best').textContent = 'Best ' + v.toLocaleString('en-US'); }
 
   // ---------- game over ----------
   gameOver({ score, best, isRecord, coins, mapIdx, canDouble }) {
@@ -168,13 +168,13 @@ export class UI {
     const map = MAPS[mapIdx];
     $('go-map-name').textContent = map.name;
     $('go-score').textContent = '0';
-    $('go-best').textContent = best.toLocaleString('it-IT');
+    $('go-best').textContent = best.toLocaleString('en-US');
     $('go-coins').textContent = '+' + coins;
     $('record-banner').classList.toggle('show', isRecord);
     const dbl = $('btn-double');
     if (dbl) {
       dbl.style.display = canDouble ? '' : 'none';
-      dbl.innerHTML = `RADDOPPIA MONETE <span class="dbl-ads">· guarda una pubblicità</span>`;
+      dbl.innerHTML = `DOUBLE COINS <span class="dbl-ads">· watch an ad</span>`;
     }
     // count-up punteggio
     this._countAnim = animateCount($('go-score'), score, 900);
@@ -213,7 +213,7 @@ function animateCount(el, target, dur) {
   const step = (t) => {
     const k = Math.min(1, (t - t0) / dur);
     const ease = 1 - Math.pow(1 - k, 3);
-    el.textContent = Math.floor(target * ease).toLocaleString('it-IT');
+    el.textContent = Math.floor(target * ease).toLocaleString('en-US');
     if (k < 1) raf = requestAnimationFrame(step);
   };
   raf = requestAnimationFrame(step);

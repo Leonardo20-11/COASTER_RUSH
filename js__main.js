@@ -54,10 +54,10 @@ async function boot() {
     onUnlock: (i, card) => {
       if (save.unlockMap(i)) {
         ui.playUnlockAnim(card);
-        ui.toast('Mappa sbloccata!');
+        ui.toast('Track unlocked!');
         audio.sfx.unlock();
       } else {
-        ui.toast('Monete insufficienti');
+        ui.toast('Not enough coins');
       }
     },
     onDoubleCoins: () => game.doubleCoins(),
@@ -100,7 +100,7 @@ async function boot() {
   // fine caricamento
   clearInterval(tick);
   bar.style.width = '100%';
-  status.textContent = 'PRONTO!';
+  status.textContent = 'READY!';
   setTimeout(() => {
     $('screen-loading').classList.add('done');
     ui.show('home');
