@@ -281,7 +281,7 @@ export class Game {
     if (ok) {
       const bonus = this.coinsRun;
       save.addCoins(bonus);
-      this.ui.toast(`+${bonus} coins! Thanks for watching the ad`);
+      this.ui.toast(`+${bonus} monete! Grazie per la pubblicità`);
       sfx.sfx.coin();
     } else {
       this.ui.toast('Pubblicità non completata');

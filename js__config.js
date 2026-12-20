@@ -23,8 +23,8 @@ export const COIN_SCORE = 10;
 export const MAPS = [
   {
     id: 'classic',
-    name: 'Alpine Pass',
-    tagline: 'Forests, cliffs and snow-capped peaks',
+    name: 'Passo Alpino',
+    tagline: 'Tra boschi, rocce e cime innevate',
     cost: 0,
     theme: 'alpine',
     // cielo / atmosfera naturale
@@ -34,7 +34,7 @@ export const MAPS = [
     sunColor: 0xffe0b5, sunInt: 1.75, sunPos: [60, 85, -120],
     groundColor: 0x53634b,
     // binari / razzo
-    railColor: 0x28c9e8, railGlow: 0x087b9b, tieColor: 0x8d6c47,
+    railColor: 0x9aa3a5, railGlow: 0x56636a, tieColor: 0x8d6c47,
     rocketBody: 0xff4757, rocketAccent: 0xffd32a, rocketGlass: 0x9adfff,
     trailColor: 0xe7c28c, trailColor2: 0xd9e4e6,
     coinColor: 0xffd700,
@@ -46,8 +46,8 @@ export const MAPS = [
   },
   {
     id: 'neon',
-    name: 'Neon Night',
-    tagline: 'Electric purple, pink and blue',
+    name: 'Notte al Neon',
+    tagline: 'Viola, rosa e azzurro elettrico',
     cost: 100,
     theme: 'neon',
     skyTop: 0x172b42, skyBottom: 0x9b897f, skyMid: 0x526d7c,
@@ -66,8 +66,8 @@ export const MAPS = [
   },
   {
     id: 'ice',
-    name: 'Frozen Wonderland',
-    tagline: 'Crystals, northern lights and snow',
+    name: 'Ghiaccio Fatato',
+    tagline: 'Cristalli, aurora boreale e neve',
     cost: 300,
     theme: 'ice',
     skyTop: 0x527b99, skyBottom: 0xd7e2e7, skyMid: 0xa8c1d0,
@@ -86,8 +86,8 @@ export const MAPS = [
   },
   {
     id: 'space',
-    name: 'Cosmic Park',
-    tagline: 'Planets, stars and nebulae',
+    name: 'Parco Cosmico',
+    tagline: 'Pianeti, stelle e nebulose',
     cost: 600,
     theme: 'space',
     skyTop: 0x101d31, skyBottom: 0x536778, skyMid: 0x293f55,

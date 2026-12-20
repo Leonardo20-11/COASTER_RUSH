@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="it">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -20,12 +20,12 @@
 <body>
 <div id="game-container"></div>
 
-<!-- ============ LOADING SCREEN ============ -->
+<!-- ============ SCHERMATA DI CARICAMENTO ============ -->
 <div id="screen-loading" class="screen active">
   <div class="load-inner">
     <div class="load-logo">COASTER<span>RUSH</span></div>
     <div class="load-bar"><div id="load-bar-fill"></div></div>
-    <div id="load-status">LOADING...</div>
+    <div id="load-status">CARICAMENTO...</div>
   </div>
 </div>
 
@@ -37,34 +37,34 @@
       <div class="logo-sub">ALPINE COASTER · MOUNTAIN RUN</div>
     </div>
     <div class="home-panel">
-      <div class="home-best"><span class="lbl">BEST SCORE</span><span id="home-best">—</span></div>
-      <button id="btn-play" class="btn btn-primary">▶ PLAY</button>
+      <div class="home-best"><span class="lbl">RECORD</span><span id="home-best">—</span></div>
+      <button id="btn-play" class="btn btn-primary">▶ GIOCA</button>
       <div class="home-row">
-        <button id="btn-maps" class="btn btn-ghost">🗺 TRACKS</button>
+        <button id="btn-maps" class="btn btn-ghost">🗺 MAPPE</button>
         <div class="coin-counter"><span class="coin-dot"></span><span id="home-coins">0</span></div>
         <button id="btn-mute" class="btn btn-icon" title="Audio">🔊</button>
       </div>
       <div id="home-map-name" class="home-map"></div>
     </div>
-    <div class="home-hint">ARROW KEYS: LEFT / RIGHT CHANGE LANES · UP JUMP · DOWN DUCK</div>
+    <div class="home-hint">← → cambiare corsia · SPAZIO salta · ↓ abbassa</div>
   </div>
 </div>
 
-<!-- ============ TRACK SELECTION ============ -->
+<!-- ============ SELEZIONE MAPPE ============ -->
 <div id="screen-maps" class="screen">
   <div class="maps-wrap">
-    <h2 class="maps-title">CHOOSE YOUR TRACK</h2>
+    <h2 class="maps-title">SCEGLI LA TUA MAPPA</h2>
     <div id="map-grid" class="map-grid"></div>
-    <button id="btn-maps-back" class="btn btn-ghost">← BACK TO HOME</button>
+    <button id="btn-maps-back" class="btn btn-ghost">← TORNA ALLA HOME</button>
   </div>
 </div>
 
-<!-- ============ IN-GAME HUD ============ -->
+<!-- ============ HUD IN-GIOCO ============ -->
 <div id="hud">
   <div class="hud-top">
     <div class="hud-score-box">
       <div id="hud-score">0</div>
-      <div id="hud-best" class="hud-best">Best 0</div>
+      <div id="hud-best" class="hud-best">Record 0</div>
     </div>
     <div class="hud-coins"><span class="coin-dot"></span><span id="hud-coins">+0</span></div>
     <button id="btn-mute-game" class="btn btn-icon btn-small" title="Audio">🔊</button>
@@ -75,42 +75,42 @@
 <div id="screen-gameover" class="screen">
   <div class="go-panel">
     <h2 class="go-title">GAME OVER</h2>
-    <div id="record-banner" class="record-banner">★ NEW BEST! ★</div>
+    <div id="record-banner" class="record-banner">★ NUOVO RECORD! ★</div>
     <div class="go-map" id="go-map-name"></div>
     <div class="go-score" id="go-score">0</div>
     <div class="go-row">
-      <div class="go-stat"><span class="lbl">BEST SCORE</span><span id="go-best">0</span></div>
-      <div class="go-stat"><span class="lbl">COINS</span><span id="go-coins">+0</span></div>
+      <div class="go-stat"><span class="lbl">RECORD</span><span id="go-best">0</span></div>
+      <div class="go-stat"><span class="lbl">MONETE</span><span id="go-coins">+0</span></div>
     </div>
     <div class="go-btns">
-      <button id="btn-retry" class="btn btn-primary">↻ PLAY AGAIN</button>
-      <button id="btn-double" class="btn btn-gold">DOUBLE COINS</button>
+      <button id="btn-retry" class="btn btn-primary">↻ RIGIOCA</button>
+      <button id="btn-double" class="btn btn-gold">RADDOPPIA MONETE</button>
       <div class="go-row2">
-        <button id="btn-go-maps" class="btn btn-ghost">TRACKS</button>
+        <button id="btn-go-maps" class="btn btn-ghost">MAPPE</button>
         <button id="btn-go-home" class="btn btn-ghost">HOME</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- ============ PAUSED ============ -->
+<!-- ============ PAUSA ============ -->
 <div id="pause-overlay">
   <div class="pause-panel">
-    <h2>PAUSED</h2>
-    <button id="btn-resume" class="btn btn-primary">▶ RESUME</button>
+    <h2>PAUSA</h2>
+    <button id="btn-resume" class="btn btn-primary">▶ RIPRENDI</button>
     <button id="btn-pause-home" class="btn btn-ghost">HOME</button>
   </div>
 </div>
 
-<!-- ============ TOUCH CONTROLS ============ -->
+<!-- ============ CONTROLLI TOUCH ============ -->
 <div id="touch-controls">
   <div class="tc-left">
-    <button id="tb-left" class="tc-btn" aria-label="Move left"><span class="tc-ico">◀</span><span class="tc-key">← LEFT</span></button>
-    <button id="tb-right" class="tc-btn" aria-label="Move right"><span class="tc-ico">▶</span><span class="tc-key">RIGHT →</span></button>
+    <button id="tb-left" class="tc-btn" aria-label="Sinistra"><span class="tc-ico">◀</span><span class="tc-key">A · ←</span></button>
+    <button id="tb-right" class="tc-btn" aria-label="Destra"><span class="tc-ico">▶</span><span class="tc-key">D · →</span></button>
   </div>
   <div class="tc-right">
-    <button id="tb-duck" class="tc-btn tc-small" aria-label="Duck"><span class="tc-ico">▼</span><span class="tc-key">↓ DOWN</span></button>
-    <button id="tb-jump" class="tc-btn tc-big" aria-label="Jump"><span class="tc-ico">▲</span><span class="tc-key">↑ JUMP</span></button>
+    <button id="tb-duck" class="tc-btn tc-small" aria-label="Abbassati"><span class="tc-ico">▼</span><span class="tc-key">S · ↓</span></button>
+    <button id="tb-jump" class="tc-btn tc-big" aria-label="Salta"><span class="tc-ico">▲</span><span class="tc-key">SPAZIO</span></button>
   </div>
 </div>
 
