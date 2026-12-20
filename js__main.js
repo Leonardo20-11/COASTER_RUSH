@@ -85,13 +85,12 @@ async function boot() {
   await game.init();
 
   // pulsanti touch
-  if (input.isTouch) {
-    $('touch-controls').classList.add('active');
-    input.bindTouchButton($('tb-left'), 'left');
-    input.bindTouchButton($('tb-right'), 'right');
-    input.bindTouchButton($('tb-jump'), 'jump');
-    input.bindTouchButton($('tb-duck'), 'duck');
-  }
+  // pulsanti a schermo: sempre disponibili (touch e mouse), visibili solo in partita
+  if (input.isTouch) document.body.classList.add('is-touch');
+  input.bindTouchButton($('tb-left'), 'left');
+  input.bindTouchButton($('tb-right'), 'right');
+  input.bindTouchButton($('tb-jump'), 'jump');
+  input.bindTouchButton($('tb-duck'), 'duck');
   input.bindSwipe(container);
 
   // mute button dentro HUD

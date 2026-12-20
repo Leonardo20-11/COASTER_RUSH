@@ -23,3 +23,9 @@ Comprimi tutto il contenuto della cartella con `index.html` nella root dello ZIP
 
 ## Versione con file singoli
 Tutti i file sono nella root del repository. I prefissi nei nomi (js__, css__, vendor__) sostituiscono le cartelle originali; gli import e i percorsi sono stati aggiornati per questa struttura piatta.
+
+## Novita grafiche (v3)
+- Binari rifatti come montagna russa in legno: assi con fessure, rotaie tubolari in acciaio, parapetto rosso, tralicci di sostegno, tratteggio corsie.
+- Ostacoli nuovi: barriere a strisce con lampeggianti, portale "ABBASSATI", vagoni con scaletta e fanali, cartelli di avviso con pittogrammi.
+- Cielo riflesso sui metalli, ombre nitide che seguono il giocatore, antialiasing attivo, portale di partenza.
+- Pulsanti a schermo (anche con il mouse) durante la partita: sinistra/destra, salta, abbassati.

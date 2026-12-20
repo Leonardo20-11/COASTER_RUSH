@@ -56,21 +56,24 @@ export class Scenery {
       this.scene.fog = new THREE.FogExp2(this.theme === 'ice' ? 0xbacbd0 : 0xb7c5c0, 0.0018);
     }
     // luci
-    this.hemi = new THREE.HemisphereLight(m.hemiSky, m.hemiGround, Math.max(0.9, m.hemiInt));
+    this.hemi = new THREE.HemisphereLight(m.hemiSky, m.hemiGround, 0.55);
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(m.sunColor, m.sunInt);
     this.sun.position.set(...m.sunPos);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.near = 1;
-    this.sun.shadow.camera.far = 900;
-    this.sun.shadow.camera.left = -260;
-    this.sun.shadow.camera.right = 260;
-    this.sun.shadow.camera.top = 260;
-    this.sun.shadow.camera.bottom = -260;
-    this.sun.shadow.bias = -0.00015;
+    this.sun.shadow.camera.far = 500;
+    this.sun.shadow.camera.left = -90;
+    this.sun.shadow.camera.right = 90;
+    this.sun.shadow.camera.top = 90;
+    this.sun.shadow.camera.bottom = -90;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.06;
+    this._sunOffset = new THREE.Vector3(...m.sunPos).normalize().multiplyScalar(160);
+    this.scene.add(this.sun.target);
     this.scene.add(this.sun);
-    this.amb = new THREE.AmbientLight(0xffffff, 0.38);
+    this.amb = new THREE.AmbientLight(0xffffff, 0.12);
     this.scene.add(this.amb);
 
     // cupola del cielo con gradiente
@@ -708,21 +711,45 @@ export class Scenery {
   // arco di partenza
   buildStartArch(s) {
     const g = new THREE.Group();
+    const wood = this._mat(0x6b4a2e, { metal: 0.0, rough: 0.9 });
+    const steel = this._mat(0x4a545a, { metal: 0.6, rough: 0.45 });
     const nc = this.map.neonColors;
-    const torus = new THREE.Mesh(new THREE.TorusGeometry(8.5, 0.5, 8, 26, Math.PI), this._mat(nc[0], { emissive: nc[0], emissiveIntensity: 1.2 }));
-    g.add(torus);
-    for (let i = 0; i < 7; i++) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), this._basic(nc[i % 4]));
-      const a = (i / 6) * Math.PI;
-      b.position.set(Math.cos(a) * 8.5, Math.sin(a) * 8.5, 0);
-      g.add(b);
+    const half = 5.6, H = 8.2;
+    const add = (geo, mat, x, y, z, ry = 0, rz = 0) => {
+      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.rotation.z = rz;
+      m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
+    };
+    for (const sx of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.9, H, 0.9), wood, sx * half, H / 2 - 1, 0);
+      add(new THREE.BoxGeometry(1.3, 0.5, 1.3), steel, sx * half, -0.75, 0);
+      // puntoni diagonali
+      add(new THREE.BoxGeometry(0.4, 3.2, 0.4), wood, sx * (half - 1.4), H - 3.2, 0, 0, sx * 0.75);
+    }
+    add(new THREE.BoxGeometry(half * 2 + 1.8, 1.0, 1.0), wood, 0, H - 0.6, 0);
+    // striscione
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256;
+    const x = cv.getContext('2d');
+    x.fillStyle = '#2a2118'; x.fillRect(0, 0, 1024, 256);
+    x.fillStyle = '#e9d6a8'; x.fillRect(12, 12, 1000, 232);
+    x.fillStyle = '#2a2118'; x.font = 'bold 112px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('COASTER RUSH', 512, 118);
+    x.font = 'bold 44px Arial, sans-serif'; x.fillStyle = '#9a3b1f';
+    x.fillText('ALPINE COASTER', 512, 211);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(half * 2 - 0.4, (half * 2 - 0.4) / 4), new THREE.MeshBasicMaterial({ map: tex }));
+    banner.position.set(0, H - 2.4, -0.52); banner.rotation.y = Math.PI; g.add(banner);
+    // bandierine
+    const cols = [nc[0], nc[1], nc[2], nc[3]];
+    for (let i = 0; i < 12; i++) {
+      const fx = -half + (i + 0.5) * (half * 2 / 12);
+      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.7, 3), new THREE.MeshBasicMaterial({ color: cols[i % 4] }));
+      flag.position.set(fx, H - 1.45 - Math.abs(Math.sin(i / 12 * Math.PI)) * -0.0, -0.6); flag.rotation.z = Math.PI; g.add(flag);
     }
     const f = this.track.sample(s, this.track._out);
     g.position.copy(f.pos);
-    g.position.y = f.pos.y - 0.5;
-    // orienta l'arco nel piano del binario
     g.rotation.y = Math.atan2(f.tan.x, f.tan.z);
     this.scene.add(g);
+    this.gate = g;
     this.items.push({ s, group: g, update: null });
   }
 
@@ -749,6 +776,10 @@ export class Scenery {
     this.ground.position.x = f.pos.x;
     this.ground.position.z = f.pos.z;
     this.ground.position.y = f.pos.y - 30;
+    // il sole (e la sua ombra) seguono il giocatore, ombre nitide vicino a lui
+    this.sun.target.position.copy(f.pos).addScaledVector(f.tan, 25);
+    this.sun.position.copy(this.sun.target.position).add(this._sunOffset);
+    this.sun.target.updateMatrixWorld();
     if (this.mountainRing) this.mountainRing.position.set(f.pos.x, f.pos.y, f.pos.z);
     if (this.groundLights) {
       this.groundLights.position.set(f.pos.x, f.pos.y - 29.5, f.pos.z);

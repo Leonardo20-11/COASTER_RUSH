@@ -7,7 +7,117 @@ import * as THREE from 'three';
 import { LANE_WIDTH, OBSTACLE } from './js__config.js';
 import { makeGlowTexture } from './js__particles.js';
 
-const VISIBLE_AHEAD = 850;
+
+// ------------------------------------------------------------
+// Texture procedurali (canvas) e utilità di merge
+// ------------------------------------------------------------
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
+  return t;
+}
+
+function hazardTexture(c1, c2, repeatX) {
+  return canvasTex(128, 64, (g, w, h) => {
+    g.fillStyle = c2; g.fillRect(0, 0, w, h);
+    g.fillStyle = c1;
+    for (let i = -2; i < 6; i++) {
+      g.beginPath();
+      g.moveTo(i * 32, h); g.lineTo(i * 32 + 16, h); g.lineTo(i * 32 + 16 + h, 0); g.lineTo(i * 32 + h, 0);
+      g.closePath(); g.fill();
+    }
+  }, [repeatX, 1]);
+}
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+// cartello quadrato con pittogramma: kind = 'jump' | 'duck' | 'lane'
+function signTexture(kind) {
+  return canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#17191b'; roundRect(g, 4, 4, w - 8, h - 8, 28); g.fill();
+    g.fillStyle = '#ffcf1f'; roundRect(g, 16, 16, w - 32, h - 32, 20); g.fill();
+    g.fillStyle = '#17191b'; g.strokeStyle = '#17191b';
+    g.lineWidth = 16; g.lineCap = 'round'; g.lineJoin = 'round';
+    const arrow = (cx, cy, dir, len) => {
+      g.beginPath(); g.moveTo(cx, cy - dir * len); g.lineTo(cx, cy + dir * len); g.stroke();
+      g.beginPath(); g.moveTo(cx - 34, cy + dir * (len - 34)); g.lineTo(cx, cy + dir * len); g.lineTo(cx + 34, cy + dir * (len - 34)); g.stroke();
+    };
+    if (kind === 'jump') arrow(128, 108, -1, 52);
+    else if (kind === 'duck') arrow(128, 108, 1, 52);
+    else {
+      g.beginPath(); g.moveTo(64, 108); g.lineTo(192, 108); g.stroke();
+      g.beginPath(); g.moveTo(98, 78); g.lineTo(64, 108); g.lineTo(98, 138); g.stroke();
+      g.beginPath(); g.moveTo(158, 78); g.lineTo(192, 108); g.lineTo(158, 138); g.stroke();
+    }
+    g.font = 'bold 36px Arial, sans-serif'; g.textAlign = 'center';
+    g.fillText(kind === 'jump' ? 'SALTA' : kind === 'duck' ? 'ABBASSATI' : 'SPOSTATI', 128, 214);
+  });
+}
+
+// striscione largo per il portale (trave alta)
+function bannerTexture() {
+  return canvasTex(512, 112, (g, w, h) => {
+    g.fillStyle = '#17191b'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffcf1f'; g.fillRect(8, 8, w - 16, h - 16);
+    g.fillStyle = '#17191b'; g.font = 'bold 58px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('\u25BC  ABBASSATI  \u25BC', w / 2, h / 2 + 3);
+  });
+}
+
+// unisce le mesh di un gruppo in una sola mesh per materiale (meno draw call)
+function mergeGroup(group) {
+  group.updateMatrixWorld(true);
+  const buckets = new Map();
+  const others = [];
+  group.children.slice().forEach(function walk(o) {
+    if (o.isMesh) {
+      let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      geo.applyMatrix4(o.matrixWorld);
+      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
+      if (!buckets.has(o.material)) buckets.set(o.material, []);
+      buckets.get(o.material).push(geo);
+    } else if (o.isSprite) {
+      others.push(o);
+    } else if (o.children) {
+      o.children.slice().forEach(walk);
+    }
+  });
+  const out = new THREE.Group();
+  for (const [mat, geos] of buckets) {
+    let total = 0;
+    for (const g of geos) total += g.attributes.position.count;
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2);
+    let off = 0;
+    for (const g of geos) {
+      pos.set(g.attributes.position.array, off * 3);
+      nor.set(g.attributes.normal.array, off * 3);
+      if (g.attributes.uv) uv.set(g.attributes.uv.array, off * 2);
+      off += g.attributes.position.count;
+      g.dispose();
+    }
+    const mg = new THREE.BufferGeometry();
+    mg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    mg.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    mg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const mesh = new THREE.Mesh(mg, mat);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.userData.shared = true;
+    out.add(mesh);
+  }
+  for (const sp of others) { sp.userData.shared = true; sp.removeFromParent(); out.add(sp); }
+  return out;
+}
+
+const VISIBLE_AHEAD = 960;   // > raggio dei chunk del binario: i buchi esistono prima che il binario venga costruito
 const KILL_BEHIND = 60;
 const COIN_CAP = 420;
 
@@ -24,32 +134,161 @@ export class Obstacles {
     this.nextCoinS = 30;
     this.speed = 16;
     this.glowTex = makeGlowTexture();
-    this._buildCoinMesh();
     this._mats = this._initMats();
+    this._buildCoinMesh();
+    this._buildTemplates();
   }
 
   _initMats() {
     const m = this.map;
+    const body = new THREE.Color(m.rocketAccent).offsetHSL(0, -0.12, -0.1);
+    const std = (o) => new THREE.MeshStandardMaterial(o);
+    const lampGlow = (col) => new THREE.SpriteMaterial({ map: this.glowTex, color: col, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.lampOrangeGlow = lampGlow(0xffa020);
+    this.lampRedGlow = lampGlow(0xff2a20);
     return {
-      barrier: new THREE.MeshStandardMaterial({ color: 0xff3838, roughness: 0.5, metalness: 0.3, emissive: 0xff2020, emissiveIntensity: 0.5 }),
-      barrierStripe: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-      beam: new THREE.MeshStandardMaterial({ color: 0xffaa00, roughness: 0.5, metalness: 0.4, emissive: 0xff8800, emissiveIntensity: 0.4 }),
-      wagon: new THREE.MeshStandardMaterial({ color: m.rocketAccent, roughness: 0.45, metalness: 0.5, emissive: m.rocketAccent, emissiveIntensity: 0.25 }),
-      wagonDark: new THREE.MeshStandardMaterial({ color: 0x333344, roughness: 0.6, metalness: 0.6 }),
+      hazardRW: std({ map: hazardTexture('#d7261e', '#f2f2ee', 4), roughness: 0.55, metalness: 0.05 }),
+      hazardYB: std({ map: hazardTexture('#1a1c1e', '#f2b705', 6), roughness: 0.55, metalness: 0.05 }),
+      steel: std({ color: 0x4a545a, roughness: 0.45, metalness: 0.65 }),
+      steelLight: std({ color: 0x9aa4a8, roughness: 0.35, metalness: 0.7 }),
+      wood: std({ color: 0x7a5a3a, roughness: 0.9, metalness: 0 }),
+      body: std({ color: body, roughness: 0.5, metalness: 0.3 }),
+      trim: std({ color: body.clone().multiplyScalar(0.45), roughness: 0.6, metalness: 0.3 }),
+      stripe: std({ color: 0xeeeae0, roughness: 0.6, metalness: 0.1 }),
+      roof: std({ color: 0x2c3238, roughness: 0.6, metalness: 0.4 }),
+      glass: std({ color: 0x1a2a34, roughness: 0.08, metalness: 0.8, emissive: 0x1d3a4d, emissiveIntensity: 0.5 }),
+      lampOrange: new THREE.MeshBasicMaterial({ color: 0xffb030 }),
+      lampRed: new THREE.MeshBasicMaterial({ color: 0xff3326 }),
+      signJump: new THREE.MeshBasicMaterial({ map: signTexture('jump') }),
+      signDuck: new THREE.MeshBasicMaterial({ map: signTexture('duck') }),
+      signLane: new THREE.MeshBasicMaterial({ map: signTexture('lane') }),
+      banner: new THREE.MeshBasicMaterial({ map: bannerTexture() }),
       sign: new THREE.MeshBasicMaterial({ color: 0xffe14d }),
+      wagonDark: std({ color: 0x333a40, roughness: 0.6, metalness: 0.6 }),
       coin: new THREE.MeshStandardMaterial({
         color: m.coinColor, metalness: 0.9, roughness: 0.2,
-        emissive: m.coinColor, emissiveIntensity: 0.7,
+        emissive: m.coinColor, emissiveIntensity: 0.3,
       }),
       coinGlow: new THREE.SpriteMaterial({ map: this.glowTex, color: m.coinColor, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }),
     };
   }
 
+  // ---------- modelli (costruiti una volta, poi clonati) ----------
+  _buildTemplates() {
+    const M = this._mats;
+    const W = LANE_WIDTH * 0.9;
+    const T = {};
+    const box = (g, mat, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o;
+    };
+    const cyl = (g, mat, r, h, x, y, z, rx = 0, ry = 0, rz = 0, seg = 10) => {
+      const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat);
+      o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o;
+    };
+    const lamp = (g, mat, glowMat, x, y, z, size = 1) => {
+      const o = new THREE.Mesh(new THREE.SphereGeometry(0.12 * size, 10, 8), mat);
+      o.position.set(x, y, z); g.add(o);
+      const sp = new THREE.Sprite(glowMat);
+      sp.scale.setScalar(0.95 * size); sp.position.set(x, y, z); g.add(sp);
+    };
+
+    // barriera bassa: due assi a strisce su cavalletti con lampeggiante
+    const barrierModel = (width, withLamps) => {
+      const g = new THREE.Group();
+      box(g, M.hazardRW, width, 0.34, 0.1, 0, 0.96, 0);
+      box(g, M.hazardRW, width, 0.34, 0.1, 0, 0.52, 0);
+      for (const sx of [-1, 1]) {
+        const x = sx * (width / 2 - 0.1);
+        box(g, M.steel, 0.12, 1.2, 0.12, x, 0.6, 0);
+        box(g, M.steel, 0.14, 0.1, 1.1, x, 0.05, 0);
+        box(g, M.steel, 0.07, 0.07, 0.95, x, 0.45, 0.28, -0.75, 0, 0);
+        box(g, M.steel, 0.07, 0.07, 0.95, x, 0.45, -0.28, 0.75, 0, 0);
+        if (withLamps) lamp(g, M.lampOrange, this.lampOrangeGlow, x, 1.32, 0);
+      }
+      // sacchi di zavorra
+      for (const sx of [-1, 1]) {
+        const sb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), M.wood);
+        sb.scale.set(1.5, 0.6, 1); sb.position.set(sx * (width / 2 - 0.1), 0.14, 0.45); g.add(sb);
+      }
+      return g;
+    };
+    T.barrier = mergeGroup(barrierModel(W, true));
+    T.gap = mergeGroup(barrierModel(LANE_WIDTH * 3 + 1.2, true));
+
+    // portale alto: si passa abbassandosi
+    {
+      const g = new THREE.Group();
+      const pw = W + 0.5;
+      for (const sx of [-1, 1]) {
+        box(g, M.steel, 0.28, 3.0, 0.28, sx * (pw / 2 - 0.05), 1.5, 0);
+        box(g, M.hazardYB, 0.34, 0.9, 0.34, sx * (pw / 2 - 0.05), 0.45, 0);
+        box(g, M.steel, 0.5, 0.12, 0.5, sx * (pw / 2 - 0.05), 0.06, 0);
+        box(g, M.steel, 0.1, 0.1, 1.0, sx * (pw / 2 - 0.05), 1.9, 0.0);
+      }
+      box(g, M.hazardYB, pw, 0.56, 0.46, 0, 1.9, 0);
+      box(g, M.roof, pw, 0.72, 0.22, 0, 2.55, 0);
+      const ban = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.2, 0.62), M.banner);
+      ban.position.set(0, 2.55, -0.121); ban.rotation.y = Math.PI; g.add(ban);
+      for (const sx of [-1, 1]) lamp(g, M.lampRed, this.lampRedGlow, sx * (pw / 2 - 0.3), 1.58, -0.2);
+      T.beam = mergeGroup(g);
+    }
+
+    // vagone merci
+    {
+      const g = new THREE.Group();
+      const L = 3.0;
+      box(g, M.steel, 1.9, 0.22, L + 0.3, 0, 0.46, 0);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        cyl(g, M.wagonDark, 0.32, 0.16, sx * 0.93, 0.32, sz * 1.0, 0, 0, Math.PI / 2, 14);
+        cyl(g, M.steelLight, 0.12, 0.2, sx * 0.93, 0.32, sz * 1.0, 0, 0, Math.PI / 2, 8);
+      }
+      box(g, M.body, 2.0, 1.55, L, 0, 1.35, 0);
+      box(g, M.trim, 2.06, 0.2, L + 0.04, 0, 0.72, 0);
+      box(g, M.stripe, 2.05, 0.1, L + 0.03, 0, 1.55, 0);
+      for (let i = 0; i < 5; i++) box(g, M.trim, 2.06, 1.2, 0.07, 0, 1.28, -L / 2 + 0.3 + i * (L - 0.6) / 4);
+      box(g, M.roof, 2.24, 0.16, L + 0.24, 0, 2.2, 0);
+      box(g, M.roof, 1.5, 0.14, L - 0.2, 0, 2.34, 0);
+      box(g, M.steel, 0.75, 0.3, 0.75, 0, 2.58, 0.2);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        box(g, M.glass, 0.05, 0.5, 0.85, sx * 1.02, 1.85, sz * 0.8);
+        box(g, M.steelLight, 0.07, 0.07, 0.95, sx * 1.02, 2.13, sz * 0.8);
+      }
+      // retro (verso il giocatore): scaletta e fanali
+      for (const sx of [-1, 1]) {
+        box(g, M.steelLight, 0.06, 1.7, 0.06, sx * 0.32, 1.35, -L / 2 - 0.07);
+        lamp(g, M.lampRed, this.lampRedGlow, sx * 0.8, 1.0, -L / 2 - 0.04, 0.9);
+        cyl(g, M.steel, 0.1, 0.35, sx * 0.62, 0.62, -L / 2 - 0.2, Math.PI / 2, 0, 0, 8);
+        cyl(g, M.steel, 0.1, 0.35, sx * 0.62, 0.62, L / 2 + 0.2, Math.PI / 2, 0, 0, 8);
+      }
+      for (let i = 0; i < 5; i++) box(g, M.steelLight, 0.7, 0.05, 0.06, 0, 0.75 + i * 0.34, -L / 2 - 0.07);
+      lamp(g, M.lampRed, this.lampRedGlow, 0, 2.78, -0.4, 1.1);
+      T.wagon = mergeGroup(g);
+    }
+
+    // cartelli di avviso (da posizionare ai lati del binario)
+    const signModel = (mat) => {
+      const g = new THREE.Group();
+      box(g, M.steel, 0.14, 3.6, 0.14, 0, 0.7, 0);
+      box(g, M.roof, 1.9, 1.9, 0.1, 0, 2.2, 0);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), mat);
+      face.position.set(0, 2.2, -0.056); face.rotation.y = Math.PI; g.add(face);
+      return mergeGroup(g);
+    };
+    T.signjump = signModel(M.signJump);
+    T.signduck = signModel(M.signDuck);
+    T.signlane = signModel(M.signLane);
+    this._tpl = T;
+  }
+
   _buildCoinMesh() {
     // moneta: disco ruotato (asse X) — instanced per performance
-    const geo = new THREE.CylinderGeometry(0.5, 0.5, 0.14, 14);
+    // moneta con bordo rialzato e centro incassato (profilo ruotato)
+    const prof = [[0, 0.05], [0.33, 0.05], [0.37, 0.095], [0.5, 0.095], [0.5, -0.095], [0.37, -0.095], [0.33, -0.05], [0, -0.05]]
+      .map(([x, y]) => new THREE.Vector2(x, y));
+    const geo = new THREE.LatheGeometry(prof, 28);
     geo.rotateX(Math.PI / 2); // asse -> Z (la moneta guarda il giocatore)
-    this.coinMesh = new THREE.InstancedMesh(geo, this._initMats().coin, COIN_CAP);
+    this.coinMesh = new THREE.InstancedMesh(geo, this._mats.coin, COIN_CAP);
     this.coinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.coinMesh.frustumCulled = false;
     this.coinMesh.count = 0;
@@ -142,81 +381,24 @@ export class Obstacles {
         this._lastLaneTypes[l] = t;
       });
     }
-    // cartello avviso prima della fila
-    const warnS = s - 14;
+    // cartelli di avviso ai due lati, prima della fila
+    const warnS = s - 16;
     const fw = this.track.sample(warnS, this.track._out);
-    const sign = new THREE.Group();
-    const board = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 0.15), mats.sign);
-    board.position.y = 2.6;
-    sign.add(board);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.6, 6), mats.wagonDark);
-    post.position.y = 1.3;
-    sign.add(post);
-    // simbolo: dipende dal tipo
-    const symCol = type === 'beam' ? 0xff3838 : type === 'wagon' ? 0x222244 : 0x22aa44;
-    const sym = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: symCol }));
-    sym.position.set(0, 2.6, 0.12);
-    sign.add(sym);
-    sign.position.copy(fw.pos);
-    const m4 = new THREE.Matrix4().lookAt(new THREE.Vector3(), fw.tan.clone().negate(), fw.up);
-    sign.quaternion.setFromRotationMatrix(m4);
-    g.add(sign);
+    const key = type === 'beam' ? 'signduck' : type === 'wagon' ? 'signlane' : 'signjump';
+    for (const side of [-1, 1]) {
+      const sign = this._tpl[key].clone();
+      sign.position.copy(fw.pos).addScaledVector(fw.right, side * 5.4).addScaledVector(fw.up, -0.5);
+      const m4 = new THREE.Matrix4().lookAt(new THREE.Vector3(), fw.tan.clone().negate(), fw.up);
+      sign.quaternion.setFromRotationMatrix(m4);
+      g.add(sign);
+    }
 
     this.scene.add(g);
     this._lastGroup = g;
   }
 
   _obstacleMesh(type) {
-    const mats = this._mats;
-    const g = new THREE.Group();
-    if (type === 'barrier') {
-      // barriera bassa: bracciolo a strisce giallo/nero
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.85, 0.5, 0.3), mats.barrier);
-      arm.position.y = 0.85;
-      g.add(arm);
-      for (let i = 0; i < 4; i++) {
-        const st = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.52, 0.32), mats.barrierStripe);
-        st.position.set(-LANE_WIDTH * 0.32 + i * 0.42, 0.85, 0);
-        g.add(st);
-      }
-      for (const sx of [-1, 1]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.1, 6), mats.wagonDark);
-        post.position.set(sx * LANE_WIDTH * 0.42, 0.55, 0);
-        g.add(post);
-      }
-    } else if (type === 'beam') {
-      // trave alta: barra orizzontale con supporti (passa abbassandoti)
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.9, 0.55, 0.4), mats.beam);
-      bar.position.y = 2.35;
-      g.add(bar);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.9, 0.18, 0.42), mats.barrierStripe);
-      stripe.position.y = 2.35;
-      g.add(stripe);
-      for (const sx of [-1, 1]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.6, 6), mats.wagonDark);
-        post.position.set(sx * LANE_WIDTH * 0.45, 1.3, 0);
-        g.add(post);
-      }
-    } else if (type === 'wagon') {
-      // vagone chiuso: carrello + box (alto, devi cambiare corsia)
-      const car = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.5, 1.8), mats.wagon);
-      car.position.y = 1.35;
-      g.add(car);
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.25, 2.0), mats.wagonDark);
-      roof.position.y = 2.15;
-      g.add(roof);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 0.1), new THREE.MeshBasicMaterial({ color: 0x9adfff }));
-      win.position.set(0, 1.6, 0.92);
-      g.add(win);
-      for (const sx of [-1, 1]) {
-        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 8), mats.wagonDark);
-        wheel.rotation.x = Math.PI / 2;
-        wheel.position.set(sx * 0.7, 0.3, 0.6);
-        g.add(wheel);
-        const wheel2 = wheel.clone(); wheel2.position.z = -0.6; g.add(wheel2);
-      }
-    }
-    return g;
+    return this._tpl[type].clone();
   }
 
   _genGap(s) {
@@ -225,10 +407,7 @@ export class Obstacles {
     // segnaletica: barretti ai bordi del buco
     for (const edge of [s - 1, s + len + 1]) {
       const f = this.track.sample(edge, this.track._out);
-      const g = new THREE.Group();
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 2 + 1, 0.35, 0.3), this._mats.beam);
-      bar.position.y = 1.0;
-      g.add(bar);
+      const g = this._tpl.gap.clone();
       g.position.copy(f.pos);
       const m4 = new THREE.Matrix4().lookAt(new THREE.Vector3(), f.tan.clone().negate(), f.up);
       g.quaternion.setFromRotationMatrix(m4);
@@ -275,6 +454,10 @@ export class Obstacles {
 
   // ---------- update ----------
   update(playerS, playerPos, playerVel) {
+    // lampeggianti sincronizzati
+    const bl = 0.35 + 0.65 * (Math.sin(this.time * 7) > 0 ? 1 : 0.15);
+    this.lampOrangeGlow.opacity = 0.85 * bl;
+    this.lampRedGlow.opacity = 0.7 + 0.3 * Math.sin(this.time * 4);
     // aggiorna istanze monete (solo quelle vicine ruotano)
     let count = 0;
     const d = this._dummy;
@@ -350,7 +533,7 @@ export class Obstacles {
       const r = this.rows[i];
       if (r.s < playerS - KILL_BEHIND) {
         this.scene.remove(r.group);
-        r.group.traverse(o => { o.geometry?.dispose?.(); });
+        r.group.traverse(o => { if (!o.userData.shared) o.geometry?.dispose?.(); });
         this.rows.splice(i, 1);
       }
     }
@@ -361,7 +544,7 @@ export class Obstacles {
   }
 
   reset() {
-    for (const r of this.rows) { this.scene.remove(r.group); r.group.traverse(o => o.geometry?.dispose?.()); }
+    for (const r of this.rows) { this.scene.remove(r.group); r.group.traverse(o => { if (!o.userData.shared) o.geometry?.dispose?.(); }); }
     this.rows = [];
     this.gaps = [];
     this.coins = [];

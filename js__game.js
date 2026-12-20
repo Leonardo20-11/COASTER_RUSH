@@ -60,7 +60,7 @@ export class Game {
   // ---------------- inizializzazione ----------------
   async init() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.info.autoReset = true;
@@ -103,7 +103,8 @@ export class Game {
     const rocket = new Rocket(scene, map, particles);
     const obstacles = new Obstacles(scene, track, map, particles);
     obstaclesRef = obstacles;
-    scenery.buildStartArch(8);
+    scenery.buildStartArch(34);
+    this._buildEnvironment(scene, map);
 
     this.world = { scene, track, scenery, rocket, obstacles, particles, map };
 
@@ -122,6 +123,35 @@ export class Game {
     this.timeScale = 1;
     this.dieT = 0;
     this._frame = track.sample(0, track._out);
+  }
+
+  // mappa ambiente dal cielo della mappa: riflessi realistici sui metalli
+  _buildEnvironment(scene, map) {
+    if (this._envRT) { this._envRT.dispose(); this._envRT = null; }
+    const env = new THREE.Scene();
+    const geo = new THREE.SphereGeometry(50, 32, 20);
+    const pos = geo.attributes.position, cols = [];
+    const top = new THREE.Color(map.skyTop), mid = new THREE.Color(map.skyMid);
+    const bot = new THREE.Color(map.skyBottom), gnd = new THREE.Color(map.groundColor).multiplyScalar(1.4);
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i) / 50;
+      if (y > 0.35) c.copy(mid).lerp(top, (y - 0.35) / 0.65);
+      else if (y > 0) c.copy(bot).lerp(mid, y / 0.35);
+      else c.copy(bot).lerp(gnd, Math.min(1, -y * 3));
+      cols.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    env.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(5, 12, 8),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(map.sunColor).multiplyScalar(14) }));
+    sun.position.set(...map.sunPos).normalize().multiplyScalar(40);
+    env.add(sun);
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    this._envRT = pm.fromScene(env, 0.03);
+    scene.environment = this._envRT.texture;
+    pm.dispose();
+    geo.dispose();
   }
 
   // ---------------- controlli ----------------
@@ -285,8 +315,8 @@ export class Game {
       this._updatePlayer(Math.min(dt, 0.05), true);
       w.scenery.update(this.attractS, rawDt, this.camera);
       w.particles.update(rawDt);
+      w.obstacles.ensure(this.attractS);   // prima gli ostacoli (buchi), poi la geometria del binario
       w.track.update(this.attractS);
-      w.obstacles.ensure(this.attractS);
       this._updateCamera(rawDt, true);
     } else if (this.state === 'playing') {
       this._updatePlaying(rawDt, dt);
@@ -310,6 +340,9 @@ export class Game {
     } else if (this.state === 'paused') {
       // niente update mondo
     }
+
+    // il portale di partenza si vede solo in partita (nella home copre il titolo)
+    if (w.scenery.gate) w.scenery.gate.visible = (this.state === 'playing' || this.state === 'dying');
 
     // render
     this.renderer.render(this.world.scene, this.camera);
@@ -344,9 +377,9 @@ export class Game {
     const height = this.duck ? 1.0 : 2.1;
 
     // aggiorna mondo
-    w.track.update(this.playerS);
     w.obstacles.setSpeed(this.speed);
     w.obstacles.ensure(this.playerS);
+    w.track.update(this.playerS);
     w.scenery.update(this.playerS, rawDt, this.camera);
     w.particles.update(rawDt);
 
@@ -459,7 +492,7 @@ export class Game {
       .addScaledVector(frame.right, (attract ? 0 : this.laneX) * 0.9);
     this.camera.up.set(0, 1, 0);
     // roll camera con la curva
-    this.camera.up.applyAxisAngle(frame.tan, -frame.bank * 0.5);
+    this.camera.up.applyAxisAngle(frame.tan, -frame.bank * 0.22);
     this.camera.lookAt(this._tmpV2);
 
     // FOV dinamico

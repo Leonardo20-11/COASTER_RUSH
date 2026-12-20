@@ -128,7 +128,7 @@ export class Rocket {
     g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis));
 
     // roll per curva
-    g.rotateZ(frame.bank * 0.9);
+    g.rotateZ(frame.bank * 0.45);
 
     // rollio laterale in cambio corsia + beccheggio in salto
     const targetRoll = -opts.laneVel * 0.35;

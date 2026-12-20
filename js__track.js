@@ -22,6 +22,70 @@ function profileBox(lc, w, v0, h) {
   ];
 }
 
+
+// ------------------------------------------------------------
+// Costruttore di geometria "flat shaded" con colori per vertice.
+// Le facce vengono orientate automaticamente verso l'esterno.
+// ------------------------------------------------------------
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Vector3();
+class GeoBuilder {
+  constructor() { this.pos = []; this.nor = []; this.col = []; }
+
+  _tri(p0, p1, p2, ref, color) {
+    _a.subVectors(p1, p0); _b.subVectors(p2, p0); _n.crossVectors(_a, _b);
+    if (_n.lengthSq() < 1e-12) return;
+    _n.normalize();
+    _c.copy(p0).add(p1).add(p2).multiplyScalar(1 / 3).sub(ref);
+    let q1 = p1, q2 = p2;
+    if (_n.dot(_c) < 0) { q1 = p2; q2 = p1; _n.negate(); }
+    for (const p of [p0, q1, q2]) {
+      this.pos.push(p.x, p.y, p.z);
+      this.nor.push(_n.x, _n.y, _n.z);
+      this.col.push(color.r, color.g, color.b);
+    }
+  }
+
+  // prisma tra due sezioni (array di Vector3 con lo stesso numero di punti)
+  extrude(A, B, color, caps = true) {
+    const ref = new THREE.Vector3();
+    for (const p of A) ref.add(p);
+    for (const p of B) ref.add(p);
+    ref.multiplyScalar(1 / (A.length + B.length));
+    const n = A.length;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      this._tri(A[i], A[j], B[j], ref, color);
+      this._tri(A[i], B[j], B[i], ref, color);
+    }
+    if (caps) {
+      for (let i = 1; i < n - 1; i++) {
+        this._tri(A[0], A[i], A[i + 1], ref, color);
+        this._tri(B[0], B[i], B[i + 1], ref, color);
+      }
+    }
+  }
+
+  // trave tra due punti del mondo con sezione poly (coordinate nel piano ortogonale)
+  beam(p0, p1, poly, color) {
+    const dir = new THREE.Vector3().subVectors(p1, p0).normalize();
+    const side = new THREE.Vector3(0, 1, 0).cross(dir);
+    if (side.lengthSq() < 1e-4) side.set(1, 0, 0).cross(dir);
+    side.normalize();
+    const up = new THREE.Vector3().crossVectors(dir, side).normalize();
+    const mk = (P) => poly.map(([x, y]) => P.clone().addScaledVector(side, x).addScaledVector(up, y));
+    this.extrude(mk(p0), mk(p1), color);
+  }
+
+  build() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
 export class Track {
   constructor(scene, mapCfg, isGapFn) {
     this.scene = scene;
@@ -43,13 +107,12 @@ export class Track {
 
   _initMaterials() {
     const m = this.map;
-    this.matRail = new THREE.MeshStandardMaterial({
-      color: 0x9aa3a5, metalness: 0.72, roughness: 0.34,
-      emissive: 0x080b0c, emissiveIntensity: 0.025,
+    const themed = m.theme !== 'alpine';
+    this.matWood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.0 });
+    this.matMetal = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.36, metalness: 0.7,
+      emissive: themed ? m.railColor : 0x000000, emissiveIntensity: themed ? 0.35 : 0,
     });
-    this.matTie = new THREE.MeshStandardMaterial({ color: 0x554b3d, metalness: 0.02, roughness: 0.98 });
-    this.matGlow = new THREE.MeshStandardMaterial({ color: 0x454b49, roughness: 0.82, metalness: 0.08 });
-    this.matGlowSide = new THREE.MeshStandardMaterial({ color: 0x626b6c, roughness: 0.72, metalness: 0.16 });
   }
 
   // ---------- generazione dei segmenti del percorso ----------
@@ -139,128 +202,127 @@ export class Track {
 
   // ---------- costruzione chunk geometrici ----------
   buildChunk(s0) {
-    const stations = [];
-    const n = Math.floor(CHUNK_LEN / STEP);
-    for (let i = 0; i <= n; i++) {
-      const s = s0 + i * STEP;
+    const wood = new GeoBuilder();
+    const metal = new GeoBuilder();
+    const m = this.map;
+    const tmp = {};
+    const stationAt = (s) => {
       const f = this.sample(s, this._out);
-      stations.push({
-        p: f.pos.clone(),
-        r: f.right.clone(),
-        u: f.up.clone(),
-        t: f.tan.clone(),
-      });
+      return { p: f.pos.clone(), r: f.right.clone(), u: f.up.clone(), t: f.tan.clone() };
+    };
+    const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    const woodBase = new THREE.Color(m.tieColor);
+    if (m.theme === 'alpine') woodBase.setHex(0x8d6c47);
+    const steel = new THREE.Color(m.theme === 'alpine' ? 0xb4bcc0 : m.railColor);
+    const hand = new THREE.Color(m.theme === 'alpine' ? 0xc9532f : m.railGlow);
+    const dark = new THREE.Color(0x373d42);
+    const strut = new THREE.Color(0x5a666c);
+
+    // ---- elementi continui (sezioni condivise tra stazioni vicine) ----
+    const n = Math.floor(CHUNK_LEN / STEP);
+    const st = [];
+    for (let i = 0; i <= n; i++) st.push(stationAt(s0 + i * STEP));
+    const sect = (S, poly) => poly.map(([x, y]) => S.p.clone().addScaledVector(S.r, x).addScaledVector(S.u, y));
+    const circle = (cx, cy, r, k = 8) => {
+      const pts = [];
+      for (let i = 0; i < k; i++) { const a = (i / k) * Math.PI * 2 + Math.PI / k; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+      return pts;
+    };
+    const rect = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+
+    const RAIL_X = TRACK_HALF_WIDTH - 0.25;      // rotaie di corsa
+    const HAND_X = TRACK_HALF_WIDTH + 0.22;      // corrimano
+    const profiles = [
+      // [poly, builder, colore]
+      [circle(-RAIL_X, 0.14, 0.13), metal, steel],
+      [circle(RAIL_X, 0.14, 0.13), metal, steel],
+      [circle(-HAND_X, 1.0, 0.065, 6), metal, hand],
+      [circle(HAND_X, 1.0, 0.065, 6), metal, hand],
+      [circle(-HAND_X, 0.5, 0.045, 6), metal, hand],
+      [circle(HAND_X, 0.5, 0.045, 6), metal, hand],
+      [rect(-3.0, -2.6, -0.62, -0.16), wood, dark],
+      [rect(-0.2, 0.2, -0.62, -0.16), wood, dark],
+      [rect(2.6, 3.0, -0.62, -0.16), wood, dark],
+      [rect(-0.8, 0.8, -1.05, -0.62), wood, strut],
+    ];
+    for (let i = 0; i < st.length - 1; i++) {
+      const sMid = s0 + (i + 0.5) * STEP;
+      if (this.isGapFn(sMid)) continue;
+      for (const [poly, gb, col] of profiles) {
+        gb.extrude(sect(st[i], poly), sect(st[i + 1], poly), col);
+      }
+    }
+
+    // ---- assi del piano (con fessure) + dettagli ----
+    const PL = 0.9, PW = 0.76;
+    const deckPoly = rect(-TRACK_HALF_WIDTH - 0.3, TRACK_HALF_WIDTH + 0.3, -0.17, -0.02);
+    const postPoly = [[-0.05, -0.05], [0.05, -0.05], [0.05, 0.05], [-0.05, 0.05]];
+    const count = Math.floor(CHUNK_LEN / PL);
+    for (let k = 0; k < count; k++) {
+      const sA = s0 + k * PL;
+      if (this.isGapFn(sA + PW / 2)) continue;
+      const a = stationAt(sA), b = stationAt(sA + PW);
+      const h = hash(sA);
+      const c = woodBase.clone().multiplyScalar(0.82 + h * 0.36);
+      c.offsetHSL((hash(sA + 9) - 0.5) * 0.015, 0, 0);
+      wood.extrude(sect(a, deckPoly), sect(b, deckPoly), c);
+      // montanti del corrimano ogni 3 assi
+      if (k % 3 === 0) {
+        const mid = stationAt(sA + PW / 2);
+        for (const sx of [-1, 1]) {
+          const p0 = mid.p.clone().addScaledVector(mid.r, sx * HAND_X).addScaledVector(mid.u, -0.1);
+          const p1 = mid.p.clone().addScaledVector(mid.r, sx * HAND_X).addScaledVector(mid.u, 1.0);
+          metal.beam(p0, p1, postPoly, hand);
+          // staffa verso la rotaia di corsa
+          const p2 = mid.p.clone().addScaledVector(mid.r, sx * RAIL_X).addScaledVector(mid.u, 0.0);
+          const p3 = mid.p.clone().addScaledVector(mid.r, sx * RAIL_X).addScaledVector(mid.u, -0.2);
+          metal.beam(p2, p3, postPoly, steel);
+        }
+      }
+      // tratteggio corsie
+      if (k % 3 === 1) {
+        const dash = rect(-0.045, 0.045, -0.025, 0.004);
+        const a2 = stationAt(sA), b2 = stationAt(sA + 1.5);
+        for (const lx of [-LANE_WIDTH / 2, LANE_WIDTH / 2]) {
+          const pa = sect(a2, dash.map(([x, y]) => [x + lx, y]));
+          const pb = sect(b2, dash.map(([x, y]) => [x + lx, y]));
+          wood.extrude(pa, pb, new THREE.Color(0xe8dfc8).multiplyScalar(0.8), true);
+        }
+      }
+    }
+
+    // ---- tralicci di sostegno ----
+    const SUP = 12.5, DEPTH = 52, SPLAY = 8;
+    const legPoly = [[-0.17, -0.17], [0.17, -0.17], [0.17, 0.17], [-0.17, 0.17]];
+    const braceH = [[-0.08, -0.08], [0.08, -0.08], [0.08, 0.08], [-0.08, 0.08]];
+    const capPoly = rect(-0.28, 0.28, -0.2, 0.2);
+    for (let j = 0; j < Math.floor(CHUNK_LEN / SUP); j++) {
+      const sS = s0 + j * SUP + 3;
+      if (this.isGapFn(sS)) continue;
+      const S = stationAt(sS);
+      const top = (sx) => S.p.clone().addScaledVector(S.r, sx * 3.0).addScaledVector(S.u, -1.1);
+      const bottom = (sx) => { const p = top(sx).addScaledVector(S.r, sx * SPLAY); p.y -= DEPTH; return p; };
+      const at = (sx, d) => top(sx).lerp(bottom(sx), d / DEPTH);
+      for (const sx of [-1, 1]) metal.beam(top(sx), bottom(sx), legPoly, strut);
+      // trave di coronamento
+      metal.beam(S.p.clone().addScaledVector(S.r, -4.3).addScaledVector(S.u, -1.2),
+                 S.p.clone().addScaledVector(S.r, 4.3).addScaledVector(S.u, -1.2), capPoly, dark);
+      const levels = [0, 7, 15, 25, 37, 50];
+      for (let L = 1; L < levels.length; L++) {
+        const d0 = levels[L - 1], d1 = levels[L];
+        metal.beam(at(-1, d1), at(1, d1), braceH, strut);
+        metal.beam(at(-1, d0), at(1, d1), braceH, strut);
+        metal.beam(at(1, d0), at(-1, d1), braceH, strut);
+      }
     }
 
     const group = new THREE.Group();
-    // geos: rails (chiuse), ties, glow strip
-    const railGeo = new THREE.BufferGeometry();
-    const tieGeo = new THREE.BufferGeometry();
-    const glowGeo = new THREE.BufferGeometry();
-    const rPos = [], rIdx = [], tPos = [], tIdx = [], gPos = [], gIdx = [];
-
-    let rV = 0, tV = 0, gV = 0;
-
-    const railProf = profileBox(0, RAIL_W, -RAIL_H, RAIL_H); // usato per entrambi i lati con offset
-    const tieProf = profileBox(0, TRACK_HALF_WIDTH * 2 + 0.6, -0.32, 0.16);
-    const glowProf = profileBox(0, 0.3, -0.06, 0.1);
-
-    // emette le 4 facce di un profilo (4 vertici) lungo ogni intervallo tra stazioni
-    const addStrips = (posArr, idxArr, profFn) => {
-      for (let i = 0; i < stations.length - 1; i++) {
-        const sMid = s0 + (i + 0.5) * STEP;
-        if (this.isGapFn(sMid)) continue; // buco: niente geometria
-        const a = stations[i], b = stations[i + 1];
-        for (const side of [-1, 1]) {
-          const profA = profFn(side);
-          const profB = profFn(side);
-          const start = posArr.length / 3;
-          // prima i 4 vertici della stazione A, poi i 4 della stazione B
-          for (let k = 0; k < 4; k++) {
-            posArr.push(
-              a.p.x + a.r.x * profA[k][0] + a.u.x * profA[k][1],
-              a.p.y + a.r.y * profA[k][0] + a.u.y * profA[k][1],
-              a.p.z + a.r.z * profA[k][0] + a.u.z * profA[k][1]
-            );
-          }
-          for (let k = 0; k < 4; k++) {
-            posArr.push(
-              b.p.x + b.r.x * profB[k][0] + b.u.x * profB[k][1],
-              b.p.y + b.r.y * profB[k][0] + b.u.y * profB[k][1],
-              b.p.z + b.r.z * profB[k][0] + b.u.z * profB[k][1]
-            );
-          }
-          const A = start, B = start + 4;
-          for (const [f0, f1] of [[0, 1], [1, 2], [2, 3], [3, 0]]) {
-            idxArr.push(A + f0, B + f0, B + f1, A + f0, B + f1, A + f1);
-          }
-        }
-      }
-    };
-
-    addStrips(rPos, rIdx,
-      (side) => railProf.map(pt => [pt[0] + side * RAIL_OFF, pt[1]]));
-    railGeo.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
-    railGeo.setIndex(rIdx);
-    railGeo.computeVertexNormals();
-    const railMesh = new THREE.Mesh(railGeo, this.matRail);
-    railMesh.receiveShadow = false;
-    group.add(railMesh);
-
-    // traversine: solo ogni 4m
-    const tieStations = [];
-    for (let i = 0; i <= n; i += 2) {
-      const s = s0 + i * STEP;
-      const f = this.sample(s, this._out);
-      tieStations.push({ p: f.pos.clone(), r: f.right.clone(), u: f.up.clone(), t: f.tan.clone() });
-    }
-    for (let i = 0; i < tieStations.length - 1; i++) {
-      const a = tieStations[i], b = tieStations[i + 1];
-      const sMid = s0 + (i * 2 + 1) * STEP;
-      if (this.isGapFn(sMid)) continue;
-      const start = tPos.length / 3;
-      for (const st of [a, b]) {
-        for (let k = 0; k < 4; k++) {
-          tPos.push(
-            st.p.x + st.r.x * tieProf[k][0] + st.u.x * tieProf[k][1],
-            st.p.y + st.r.y * tieProf[k][0] + st.u.y * tieProf[k][1],
-            st.p.z + st.r.z * tieProf[k][0] + st.u.z * tieProf[k][1]
-          );
-        }
-      }
-      const A = start, B = start + 4;
-      for (const [f0, f1] of [[0,1],[1,2],[2,3],[3,0]]) {
-        tIdx.push(A + f0, B + f0, B + f1, A + f0, B + f1, A + f1);
-      }
-    }
-    tieGeo.setAttribute('position', new THREE.Float32BufferAttribute(tPos, 3));
-    tieGeo.setIndex(tIdx);
-    tieGeo.computeVertexNormals();
-    group.add(new THREE.Mesh(tieGeo, this.matTie));
-
-    // striscia luminosa centrale (un solo lato, centro)
-    for (let i = 0; i < stations.length - 1; i++) {
-      const sMid = s0 + (i + 0.5) * STEP;
-      if (this.isGapFn(sMid)) continue;
-      const a = stations[i], b = stations[i + 1];
-      const start = gPos.length / 3;
-      for (const st of [a, b]) {
-        for (let k = 0; k < 4; k++) {
-          gPos.push(
-            st.p.x + st.r.x * glowProf[k][0] + st.u.x * glowProf[k][1],
-            st.p.y + st.r.y * glowProf[k][0] + st.u.y * glowProf[k][1],
-            st.p.z + st.r.z * glowProf[k][0] + st.u.z * glowProf[k][1]
-          );
-        }
-      }
-      const A = start, B = start + 4;
-      for (const [f0, f1] of [[0,1],[1,2],[2,3],[3,0]]) {
-        gIdx.push(A + f0, B + f0, B + f1, A + f0, B + f1, A + f1);
-      }
-    }
-    glowGeo.setAttribute('position', new THREE.Float32BufferAttribute(gPos, 3));
-    glowGeo.setIndex(gIdx);
-    group.add(new THREE.Mesh(glowGeo, this.matGlow));
+    const wMesh = new THREE.Mesh(wood.build(), this.matWood);
+    wMesh.castShadow = true; wMesh.receiveShadow = true;
+    const mMesh = new THREE.Mesh(metal.build(), this.matMetal);
+    mMesh.castShadow = true; mMesh.receiveShadow = true;
+    wMesh.frustumCulled = false; mMesh.frustumCulled = false;
+    group.add(wMesh, mMesh);
 
     group.userData.s0 = s0;
     this.scene.add(group);

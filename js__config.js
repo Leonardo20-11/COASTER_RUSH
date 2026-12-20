@@ -34,7 +34,7 @@ export const MAPS = [
     sunColor: 0xffe0b5, sunInt: 1.75, sunPos: [60, 85, -120],
     groundColor: 0x53634b,
     // binari / razzo
-    railColor: 0x9aa3a5, railGlow: 0x56636a, tieColor: 0x554b3d,
+    railColor: 0x9aa3a5, railGlow: 0x56636a, tieColor: 0x8d6c47,
     rocketBody: 0xff4757, rocketAccent: 0xffd32a, rocketGlass: 0x9adfff,
     trailColor: 0xe7c28c, trailColor2: 0xd9e4e6,
     coinColor: 0xffd700,

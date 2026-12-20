@@ -389,7 +389,8 @@ html, body {
   z-index: 25;
   pointer-events: none;
 }
-#touch-controls.active { display: flex; }
+#hud.active ~ #touch-controls { display: flex; }
+#pause-overlay.active ~ #touch-controls { display: none; }
 .tc-left, .tc-right { display: flex; gap: 14px; align-items: flex-end; }
 .tc-btn {
   pointer-events: auto;
@@ -514,3 +515,36 @@ html, body { background: #101916; }
 }
 .tc-big { background: rgba(180,143,82,.48); border-color: rgba(231,199,131,.65); box-shadow: 0 5px 18px rgba(0,0,0,.28); }
 #toast { background: rgba(17,26,23,.94); border-color: rgba(231,199,131,.35); font-family: 'Rubik', system-ui, sans-serif; }
+
+
+/* ============================================================
+   PULSANTI A SCHERMO (mouse + touch) e finiture
+   ============================================================ */
+.tc-btn {
+  flex-direction: column; gap: 2px; cursor: pointer;
+  font-family: 'Rubik', system-ui, sans-serif; line-height: 1;
+  background: rgba(20, 30, 26, 0.62);
+  border: 2px solid rgba(240, 235, 220, 0.45);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255,255,255,0.12);
+  transition: transform 0.08s, background 0.08s, border-color 0.08s;
+}
+.tc-btn:hover { background: rgba(40, 56, 48, 0.75); border-color: rgba(255, 244, 214, 0.75); }
+.tc-btn.pressed { transform: scale(0.9); background: rgba(215, 183, 120, 0.6); border-color: #f0dba6; }
+.tc-ico { font-size: 1.7rem; }
+.tc-small .tc-ico { font-size: 1.3rem; }
+.tc-big .tc-ico { font-size: 2rem; }
+.tc-key { font-size: 0.62rem; font-weight: 800; letter-spacing: 1px; opacity: 0.8; }
+.tc-big { background: rgba(180, 143, 82, 0.5); border-color: rgba(231, 199, 131, 0.8); }
+body.is-touch .tc-key { display: none; }
+@media (min-width: 900px) and (hover: hover) {
+  #touch-controls { padding: 0 36px 30px; }
+  .tc-btn { width: 88px; height: 88px; }
+  .tc-small { width: 76px; height: 76px; }
+  .tc-big { width: 104px; height: 104px; }
+}
+
+/* vignettatura leggera sul mondo 3D */
+#game-container::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 58%, rgba(8,12,10,0.38) 100%);
+}
