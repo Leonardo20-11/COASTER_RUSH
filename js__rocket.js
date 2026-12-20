@@ -1,6 +1,6 @@
 // ============================================================
-// Razzo giocabile: modello low-poly, cabina vetro, pinne,
-// propulsori con fiamma animata e scia di particelle.
+// Personaggio giocabile: runner low-poly con casco, zaino e sciarpa.
+// (la classe si chiama ancora Rocket per compatibilita' col resto del codice)
 // ============================================================
 import * as THREE from 'three';
 import { makeGlowTexture } from './js__particles.js';
@@ -23,108 +23,72 @@ export class Rocket {
 
   _build() {
     const m = this.map;
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: m.rocketBody, metalness: 0.65, roughness: 0.3,
-      emissive: m.rocketBody, emissiveIntensity: 0.12,
-    });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: m.rocketBody, roughness: 0.65, metalness: 0.05 });
     const accentMat = new THREE.MeshStandardMaterial({
-      color: m.rocketAccent, metalness: 0.5, roughness: 0.4,
-      emissive: m.rocketAccent, emissiveIntensity: 0.35,
+      color: m.rocketAccent, roughness: 0.5, metalness: 0.1,
+      emissive: m.rocketAccent, emissiveIntensity: 0.18,
     });
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: m.rocketGlass, metalness: 0.1, roughness: 0.05,
-      transparent: true, opacity: 0.85, clearcoat: 1, clearcoatRoughness: 0.1,
-    });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x222233, metalness: 0.7, roughness: 0.5 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2b3550, roughness: 0.8 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf0b98d, roughness: 0.85 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1d1d24, roughness: 0.7 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x4a2c1a, roughness: 0.9 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x15151c });
 
-    // corpo principale (cilindro + ogiva)
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 2.2, 12), bodyMat);
-    body.position.y = 1.35;
-    this.body.add(body);
+    const box = (w, h, d, mat, x, y, z, parent) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      parent.add(mesh);
+      return mesh;
+    };
 
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1, 12), accentMat);
-    nose.position.y = 2.95;
-    this.body.add(nose);
-
-    // cabina in vetro
-    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), glassMat);
-    cockpit.position.set(0, 2.15, 0.18);
-    cockpit.scale.set(0.85, 0.75, 1.15);
-    this.body.add(cockpit);
-
-    // cintura accentata
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.63, 0.63, 0.3, 12), accentMat);
-    belt.position.y = 1.0;
-    this.body.add(belt);
-
-    // pinne (3)
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
-      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.0, 4), accentMat);
-      fin.scale.z = 0.35;
-      fin.position.set(Math.cos(a) * 0.75, 0.55, Math.sin(a) * 0.75);
-      fin.rotation.z = -Math.cos(a) * 0.7;
-      fin.rotation.x = Math.sin(a) * 0.7;
-      this.body.add(fin);
+    // gambe (pivot all'anca, cosi' si possono far oscillare)
+    this.legL = new THREE.Group(); this.legR = new THREE.Group();
+    for (const [leg, sx] of [[this.legL, -0.22], [this.legR, 0.22]]) {
+      leg.position.set(sx, 1.15, 0);
+      box(0.32, 1.0, 0.34, pantsMat, 0, -0.5, 0, leg);
+      box(0.34, 0.22, 0.5, shoeMat, 0, -1.0, 0.08, leg);
+      this.body.add(leg);
     }
 
-    // motori laterali (2 booster)
-    for (const sx of [-1, 1]) {
-      const booster = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.1, 8), darkMat);
-      booster.position.set(sx * 0.72, 0.75, 0);
-      this.body.add(booster);
-      const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 0.3, 8), accentMat);
-      noz.position.set(sx * 0.72, 0.15, 0);
-      this.body.add(noz);
+    // busto + zaino
+    box(0.86, 1.0, 0.48, shirtMat, 0, 1.65, 0, this.body);
+    box(0.88, 0.16, 0.5, accentMat, 0, 1.2, 0, this.body);       // cintura
+    box(0.62, 0.8, 0.28, accentMat, 0, 1.7, -0.36, this.body);   // zaino
+
+    // braccia (pivot alla spalla)
+    this.armL = new THREE.Group(); this.armR = new THREE.Group();
+    for (const [arm, sx] of [[this.armL, -0.58], [this.armR, 0.58]]) {
+      arm.position.set(sx, 2.0, 0);
+      box(0.24, 0.5, 0.26, shirtMat, 0, -0.25, 0, arm);
+      box(0.22, 0.45, 0.24, skinMat, 0, -0.72, 0, arm);
+      this.body.add(arm);
     }
 
-    // ugello centrale
-    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 0.4, 10), darkMat);
-    nozzle.position.y = 0.15;
-    this.body.add(nozzle);
-
-    // luci striscia laterali (emissive)
-    const stripMat = new THREE.MeshBasicMaterial({ color: m.rocketAccent });
-    for (const sx of [-1, 1]) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.4, 0.1), stripMat);
-      strip.position.set(sx * 0.6, 1.4, 0);
-      this.body.add(strip);
+    // testa, capelli, casco, occhi
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12), skinMat);
+    head.position.y = 2.5; head.castShadow = true;
+    this.body.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+    hair.position.set(0, 2.52, -0.03);
+    this.body.add(hair);
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), accentMat);
+    helmet.position.set(0, 2.58, -0.02);
+    this.body.add(helmet);
+    for (const sx of [-0.12, 0.12]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), eyeMat);
+      eye.position.set(sx, 2.5, 0.31);
+      this.body.add(eye);
     }
 
-    // fiamma centrale: cono additive + sprite glow
-    const flameMat = new THREE.MeshBasicMaterial({
-      color: m.trailColor, transparent: true, opacity: 0.9,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    });
-    this.flame = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.6, 10), flameMat);
-    this.flame.rotation.x = Math.PI; // punta in giù
-    this.flame.position.y = -0.75;
-    this.body.add(this.flame);
+    // sciarpa che sventola (si anima in update)
+    this.scarf = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.9), accentMat);
+    this.scarf.position.set(0, 2.14, -0.6);
+    this.body.add(this.scarf);
 
-    const flameGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: this.glowTex, color: m.trailColor, transparent: true, opacity: 0.85,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    }));
-    flameGlow.scale.setScalar(1.6);
-    flameGlow.position.y = -0.7;
-    this.body.add(flameGlow);
-    this.flameGlow = flameGlow;
-
-    // booster flames
-    for (const sx of [-1, 1]) {
-      const bf = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: this.glowTex, color: m.trailColor2, transparent: true, opacity: 0.7,
-        blending: THREE.AdditiveBlending, depthWrite: false,
-      }));
-      bf.scale.setScalar(0.9);
-      bf.position.set(sx * 0.72, -0.25, 0);
-      this.body.add(bf);
-      this.flameSprites.push(bf);
-    }
-
-    // luce point del razzo
-    this.light = new THREE.PointLight(m.trailColor, 2.2, 18, 1.8);
-    this.light.position.y = 1.2;
+    // luce di accompagnamento
+    this.light = new THREE.PointLight(m.trailColor, 0.9, 14, 1.8);
+    this.light.position.set(0, 2.2, 0.8);
     this.body.add(this.light);
 
     // ombra finta: blob scuro sotto (aiuta a leggere l'altezza)
@@ -157,18 +121,11 @@ export class Rocket {
     g.position.copy(frame.pos);
     g.position.y += opts.jumpY;
 
-    // orientamento: tangent + bank
-    const m = new THREE.Matrix4().lookAt(
-      new THREE.Vector3(0, 0, 0),
-      frame.tan.clone().negate(), // il razzo "guarda" lungo +tangent: lookAt punta -Z verso target
-      frame.up
-    );
-    // lookAt standard: -Z verso target. Vogliamo +Y su. Costruiamo base direttamente:
-    const zAxis = frame.tan.clone();           // avanti
-    const xAxis = frame.right.clone().negate();// right del frame è up x tan; destra razzo = -right? manteniamo coerenza
+    // orientamento: +Z avanti lungo il binario, +Y verso l'alto del binario
+    const zAxis = frame.tan.clone().normalize();
+    const xAxis = new THREE.Vector3().crossVectors(frame.up, zAxis).normalize();
     const yAxis = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
-    const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
-    g.quaternion.setFromRotationMatrix(basis);
+    g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis));
 
     // roll per curva
     g.rotateZ(frame.bank * 0.9);
@@ -182,14 +139,22 @@ export class Rocket {
     const targetSquash = opts.duck ? 0.62 : 1.0;
     this.body.scale.y += (targetSquash - this.body.scale.y) * Math.min(1, dt * 12);
 
-    // fiamma: intensità con velocità + rumore
-    const flick = 0.8 + Math.sin(opts.t * 40) * 0.15 + Math.random() * 0.15;
-    const fl = 0.7 + opts.speedNorm * 1.3;
-    this.flame.scale.set(flick * fl, (1.1 + opts.speedNorm * 1.6) * flick, flick * fl);
-    this.flameGlow.scale.setScalar((1.1 + opts.speedNorm * 1.4) * flick);
-    this.flameGlow.material.opacity = 0.6 + opts.speedNorm * 0.35;
-    for (const bf of this.flameSprites) bf.scale.setScalar((0.7 + opts.speedNorm * 0.9) * flick);
-    this.light.intensity = 1.5 + opts.speedNorm * 2.5 + Math.random() * 0.4;
+    // corsa: gambe e braccia in opposizione; in salto pose raccolta
+    const airborne = opts.jumpY > 0.1;
+    const ph = opts.t * (9 + opts.speedNorm * 7);
+    const sw = airborne ? 0 : Math.sin(ph) * 0.9;
+    const k = Math.min(1, dt * 18);
+    const tuck = airborne ? 0.7 : 0;
+    this.legL.rotation.x += ((airborne ? -0.9 : sw) - this.legL.rotation.x) * k;
+    this.legR.rotation.x += ((airborne ? 0.3 : -sw) - this.legR.rotation.x) * k;
+    this.armL.rotation.x += ((airborne ? -2.6 : -sw * 0.9) - this.armL.rotation.x) * k;
+    this.armR.rotation.x += ((airborne ? -2.6 : sw * 0.9) - this.armR.rotation.x) * k;
+    this.armL.rotation.z += ((airborne ? -0.6 : -0.08) - this.armL.rotation.z) * k;
+    this.armR.rotation.z += ((airborne ? 0.6 : 0.08) - this.armR.rotation.z) * k;
+    this.scarf.rotation.x = -0.25 - opts.speedNorm * 0.35 + Math.sin(opts.t * 22) * 0.12 + tuck * 0.1;
+    this.scarf.scale.z = 0.8 + opts.speedNorm * 0.9;
+    this.body.position.y = airborne ? 0 : Math.abs(Math.sin(ph)) * 0.08;
+    this.light.intensity = 0.7 + opts.speedNorm * 0.8;
 
     // scia particellare dai propulsori
     this.trailTimer -= dt;
@@ -208,12 +173,12 @@ export class Rocket {
           color, size, life, 0, 2
         );
       };
-      emit(0, 0, 0, this.map.trailColor, 1.1 + opts.speedNorm, 0.45 + opts.speedNorm * 0.2);
-      emit(0.72, 0.75, 0, this.map.trailColor2, 0.8, 0.35);
-      emit(-0.72, 0.75, 0, this.map.trailColor2, 0.8, 0.35);
-      if (opts.speedNorm > 0.55 && Math.random() < 0.5) {
-        emit((Math.random() - 0.5) * 0.8, 1.2 + Math.random(), (Math.random() - 0.5) * 0.8,
-          this.map.neonColors[Math.floor(Math.random() * 4)], 0.7, 0.5);
+      if (!airborne) {
+        emit(0.2, 0, 0, 0xffffff, 0.55 + opts.speedNorm * 0.3, 0.3);
+      }
+      if (opts.speedNorm > 0.4 && Math.random() < 0.4) {
+        emit((Math.random() - 0.5) * 0.8, 1.2 + Math.random(), 0,
+          this.map.neonColors[Math.floor(Math.random() * 4)], 0.5, 0.4);
       }
     }
 

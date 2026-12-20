@@ -1,6 +1,6 @@
 # COASTER RUSH — Alpine Edition 🏔️
 
-Endless runner 3D in prima persona su una rotaia da montagne russe, ambientato in un paesaggio alpino. Il progetto conserva razzo, ostacoli procedurali, monete, record, mappe, audio, controlli touch e integrazione CrazyGames.
+Endless runner 3D in prima persona su una rotaia da montagne russe, ambientato in un paesaggio alpino. Il progetto conserva personaggio, ostacoli procedurali, monete, record, mappe, audio, controlli touch e integrazione CrazyGames.
 
 ## Migliorie grafiche
 - Catene montuose procedurali a più profondità, con profili irregolari e cime innevate.

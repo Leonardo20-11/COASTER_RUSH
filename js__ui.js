@@ -221,7 +221,7 @@ function animateCount(el, target, dur) {
 }
 
 // ---------- icone SVG inline ----------
-const ROCKET_SVG = `<svg viewBox="0 0 64 64" width="46" height="46"><path d="M32 4c8 6 12 16 12 26l-12 8-12-8c0-10 4-20 12-26z" fill="#fff" opacity=".95"/><circle cx="32" cy="20" r="6" fill="#0af"/><path d="M20 34l-8 12 10-4M44 34l8 12-10-4" fill="#ff2ea6"/><path d="M32 42c-4 8-4 14 0 20 4-6 4-12 0-20z" fill="#ffd32a"/></svg>`;
+const ROCKET_SVG = `<svg viewBox="0 0 64 64" width="46" height="46"><circle cx="32" cy="14" r="8" fill="#f0b98d"/><path d="M23 13a9 9 0 0 1 18 0z" fill="#ffd32a"/><rect x="23" y="24" width="18" height="18" rx="3" fill="#ff4757"/><path d="M23 26l-8 12M41 26l8 12" stroke="#f0b98d" stroke-width="5" stroke-linecap="round"/><path d="M27 42l-5 18M37 42l7 16" stroke="#2b3550" stroke-width="6" stroke-linecap="round"/></svg>`;
 const LOCK_SVG = `<svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 1 1 6 0v3H9z"/></svg>`;
 const ICON_VOL_ON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>`;
 const ICON_VOL_OFF = `<svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="M3 9v6h4l5 5V4L7 9H3zm13.6 3l2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4-2.7-2.7z"/></svg>`;

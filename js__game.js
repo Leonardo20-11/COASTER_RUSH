@@ -3,10 +3,6 @@
 // Stati: attract (home 3D), playing, dying, gameover, paused.
 // ============================================================
 import * as THREE from 'three';
-import { EffectComposer } from './vendor__addons__postprocessing__EffectComposer.js';
-import { RenderPass } from './vendor__addons__postprocessing__RenderPass.js';
-import { UnrealBloomPass } from './vendor__addons__postprocessing__UnrealBloomPass.js';
-import { OutputPass } from './vendor__addons__postprocessing__OutputPass.js';
 
 import { MAPS, getMap, LANE_WIDTH, START_SPEED, MAX_SPEED, SPEED_RAMP,
          GRAVITY, JUMP_VELOCITY, SCORE_PER_METER, COIN_SCORE } from './js__config.js';
@@ -78,14 +74,6 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1800);
     this.camera.position.set(0, 4, -8);
 
-    // composer con bloom
-    this.composer = new EffectComposer(this.renderer);
-    this.renderPass = new RenderPass(null, this.camera);
-    this.composer.addPass(this.renderPass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.10, 0.28, 0.92);
-    this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
-
     this._onResize();
     this.mapIdx = save.getSave().lastMap;
     this.buildWorld(this.mapIdx);
@@ -118,7 +106,6 @@ export class Game {
     scenery.buildStartArch(8);
 
     this.world = { scene, track, scenery, rocket, obstacles, particles, map };
-    this.renderPass.scene = scene;
 
     // stato di corsa
     this.playerS = 0;
@@ -284,7 +271,6 @@ export class Game {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.composer.setSize(w, h);
   }
 
   update() {
@@ -326,7 +312,7 @@ export class Game {
     }
 
     // render
-    this.composer.render();
+    this.renderer.render(this.world.scene, this.camera);
   }
 
   _updatePlaying(rawDt, dt) {
