@@ -4,7 +4,7 @@
 // ============================================================
 import * as THREE from 'three';
 
-import { MAPS, getMap, LANE_WIDTH, START_SPEED, MAX_SPEED, SPEED_RAMP,
+import { MAPS, getMap, LEAN_MAX, START_SPEED, MAX_SPEED, SPEED_RAMP,
          GRAVITY, JUMP_VELOCITY, SCORE_PER_METER, COIN_SCORE } from './js__config.js';
 import { Track } from './js__track.js';
 import { Scenery } from './js__scenery.js';
@@ -32,6 +32,9 @@ export class Game {
     this._tmpV2 = new THREE.Vector3();
     this.adTimer = 0;
     this.adsShown = 0;
+    this.boostT = 0;
+    this._lastNearS = -999;
+    this._wasAirborne = false;
     this._bindInput();
     this._onResize = this._onResize.bind(this);
     window.addEventListener('resize', this._onResize);
@@ -154,6 +157,11 @@ export class Game {
     geo.dispose();
   }
 
+  // impulso di "game juice": FOV kick + shake + speed lines
+  _juice(v) {
+    this.boostT = Math.min(1.4, (this.boostT || 0) + v);
+  }
+
   // ---------------- controlli ----------------
   _lane(dir) {
     const ni = THREE.MathUtils.clamp(this.laneIdx + dir, -1, 1);
@@ -187,6 +195,8 @@ export class Game {
     this.ui.hudBest(save.getBest(this.mapIdx));
     this.ui.hudScore(0); this.ui.hudCoins(0);
     this.adTimer = 0; this.adsShown = 0;
+    this.boostT = 0; this._lastNearS = -999; this._wasAirborne = false;
+    this._bm1 = false; this._bm2 = false;
     audio.startMusic(this.world.map);
     sdk.gameplayStart();
     // posiziona subito
@@ -355,8 +365,8 @@ export class Game {
     this.playerS += this.speed * dt;
     this.score = this.playerS * SCORE_PER_METER;
 
-    // corsia: interpolazione fluida
-    const targetX = this.laneIdx * LANE_WIDTH;
+    // lean laterale sul rail: interpolazione fluida
+    const targetX = this.laneIdx * LEAN_MAX;
     const prevX = this.laneX;
     // Exponential damping is stable at both high and low frame rates.
     const laneAlpha = 1 - Math.exp(-12 * Math.min(dt, 0.05));
@@ -371,6 +381,20 @@ export class Game {
       this.vy -= GRAVITY * dt;
       if (this.jumpY <= 0) { this.jumpY = 0; this.vy = 0; }
     }
+    // atterraggio: transizione aria -> rail = clank + juice
+    const airborne = this.jumpY > 0.1;
+    if (this._wasAirborne && !airborne) {
+      sfx.sfx.clank();
+      this._juice(0.55);
+      this.shake = Math.min(1.2, this.shake + 0.3);
+      const fp = w.track.sample(this.playerS, w.track._out);
+      const feet = this._tmpV2.copy(fp.pos)
+        .addScaledVector(fp.right, this.laneX)
+        .addScaledVector(fp.up, 0.1);
+      w.particles.burst(feet, 14, 0x9fe8ff, 5, 0.8, 0.35, 6);
+      w.particles.burst(feet, 8, 0xffc46b, 4, 0.6, 0.3, 8);
+    }
+    this._wasAirborne = airborne;
     // duck
     this.duck = this.input.duckHeld && this.jumpY <= 0.01;
     if (this.duck && !this._wasDuck) sfx.sfx.duck();
@@ -378,7 +402,7 @@ export class Game {
 
     // frame del binario
     const frame = w.track.sample(this.playerS, w.track._out);
-    const height = this.duck ? 1.0 : 2.1;
+    const height = this.duck ? 0.95 : 2.1;
 
     // aggiorna mondo
     w.obstacles.setSpeed(this.speed);
@@ -390,7 +414,7 @@ export class Game {
     // posizioni monete/ostacoli
     const rocketPos = this._tmpV.copy(frame.pos)
       .addScaledVector(frame.right, this.laneX)
-      .addScaledVector(frame.up, this.jumpY + 1.2);
+      .addScaledVector(frame.up, this.jumpY + 1.0);
     w.obstacles.update(this.playerS, rocketPos, this.speed);
 
     // raccolta monete
@@ -404,11 +428,23 @@ export class Game {
     // collisione
     const hit = w.obstacles.checkCollision({
       s: this.playerS,
-      laneX: this.laneX,
+      leanX: this.laneX,
       bottom: this.jumpY,
       top: this.jumpY + height,
     });
     if (hit) { this._die(hit.type); return; }
+
+    // near-miss: passaggio stretto su un pericolo = zap + piccolo shake
+    const nm = w.obstacles.nearMiss({
+      s: this.playerS, leanX: this.laneX,
+      bottom: this.jumpY, top: this.jumpY + height,
+    });
+    if (nm && nm.s !== this._lastNearS) {
+      this._lastNearS = nm.s;
+      sfx.sfx.zap();
+      this._juice(0.3);
+      this.shake = Math.min(1.2, this.shake + 0.16);
+    }
 
     // razzo
     w.rocket.update(frame, {
@@ -421,12 +457,18 @@ export class Game {
     // HUD
     this.ui.hudScore(this.score);
 
-    // audio motore
+    // audio: raschiata metallica del grind (taglia in aria)
     const sn = (this.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
-    audio.setHum(0.5 + sn * 0.5, sn);
+    audio.setGrind(airborne ? 0 : 1, sn);
 
-    // speed lines
-    w.particles.setSpeedLines(sn > 0.45, this.camera, sn, new THREE.Color(w.map.trailColor).getHex());
+    // ruggito turbina ai traguardi di velocita'
+    if (sn > 0.55 && !this._bm1) { this._bm1 = true; sfx.sfx.boost(); this._juice(0.45); }
+    else if (sn < 0.42) this._bm1 = false;
+    if (sn > 0.85 && !this._bm2) { this._bm2 = true; sfx.sfx.boost(); this._juice(0.7); }
+    else if (sn < 0.7) this._bm2 = false;
+
+    // speed lines (più intense durante i boost)
+    w.particles.setSpeedLines(sn > 0.45 || this.boostT > 0.35, this.camera, Math.max(sn, this.boostT * 0.8), new THREE.Color(w.map.trailColor).getHex());
 
     // camera
     this._updateCamera(rawDt, false);
@@ -446,7 +488,7 @@ export class Game {
     const s = attract ? this.attractS : this.playerS;
     const frame = w.track.sample(s, w.track._out);
     const opts = {
-      laneX: attract ? Math.sin(performance.now() / 3000) * LANE_WIDTH * 0.6 : this.laneX,
+      laneX: attract ? Math.sin(performance.now() / 3000) * LEAN_MAX * 0.7 : this.laneX,
       laneVel: 0,
       jumpY: attract ? Math.abs(Math.sin(performance.now() / 1400)) * 0.8 : this.jumpY,
       vy: 0, duck: false,
@@ -463,16 +505,19 @@ export class Game {
     const s = attract ? this.attractS : this.playerS;
     const frame = w.track.sample(s, w.track._out);
     const speedNorm = attract ? 0.3 : (this.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
+    this.boostT = Math.max(0, (this.boostT || 0) - rawDt * 1.7);
 
-    // scossa
+    // scossa: impulso eventi + vibrazione di velocita' + boost
     this.shake = Math.max(0, this.shake - rawDt * 2.2);
-    const sh = this.shake * this.shake;
+    const sh = this.shake * this.shake
+      + speedNorm * speedNorm * 0.05
+      + this.boostT * this.boostT * 0.1;
     const sx = (Math.random() - 0.5) * sh * 0.9;
     const sy = (Math.random() - 0.5) * sh * 0.9;
 
-    const back = 8.4 + speedNorm * 1.6;
-    const up = 3.6 + speedNorm * 0.5;
-    const lookAhead = 12 + speedNorm * 6;
+    const back = 6.6 + speedNorm * 1.4;
+    const up = 2.7 + speedNorm * 0.5;
+    const lookAhead = 10 + speedNorm * 6;
 
     this._tmpV.copy(frame.pos)
       .addScaledVector(frame.tan, -back)
@@ -499,8 +544,8 @@ export class Game {
     this.camera.up.applyAxisAngle(frame.tan, -frame.bank * 0.22);
     this.camera.lookAt(this._tmpV2);
 
-    // FOV dinamico
-    const targetFov = 64 + speedNorm * 20 + sh * 6;
+    // FOV dinamico: si allarga con la velocita' e con i boost
+    const targetFov = 64 + speedNorm * 20 + (this.boostT || 0) * 9 + sh * 6;
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, rawDt * 5);
     this.camera.updateProjectionMatrix();
   }

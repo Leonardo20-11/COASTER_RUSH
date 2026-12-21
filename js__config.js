@@ -3,9 +3,8 @@
 // Tracks, unlock costs, and gameplay settings
 // ============================================================
 
-export const LANES = [-1, 0, 1];                 // 3 corsie
-export const LANE_WIDTH = 1.15;                  // lateral positions across one wide grind rail (m)
-export const TRACK_HALF_WIDTH = 3.6;             // mezza larghezza rotaia
+export const LEAN_MAX = 0.55;                   // massimo lean laterale sul rail (m)
+export const LEAN_SPEED = 3.4;                  // reattivita' del lean (maggiore = piu' reattivo)
 
 export const START_SPEED = 16;                   // m/s
 export const MAX_SPEED = 58;
@@ -23,16 +22,16 @@ export const COIN_SCORE = 10;
 export const MAPS = [
   {
     id: 'classic',
-    name: 'Alpine Pass',
-    tagline: 'Forests, cliffs and snow-capped peaks',
+    name: 'Azure Isles',
+    tagline: 'Tropical cliffs, wind turbines and open sea',
     cost: 0,
-    theme: 'alpine',
-    // cielo / atmosfera naturale
-    skyTop: 0x47718e, skyBottom: 0xe5c4a0, skyMid: 0x9bb9c8,
-    fogColor: 0xb7c5c0, fogDensity: 0.00135,
-    hemiSky: 0xc5d8e2, hemiGround: 0x59614d, hemiInt: 1.0,
-    sunColor: 0xffe0b5, sunInt: 1.75, sunPos: [60, 85, -120],
-    groundColor: 0x53634b,
+    theme: 'isles',
+    // cielo / atmosfera costiera
+    skyTop: 0x2f7fc4, skyBottom: 0xf7e0b0, skyMid: 0xa8d4ea,
+    fogColor: 0xc4dfe9, fogDensity: 0.00115,
+    hemiSky: 0xcfe6f2, hemiGround: 0x3f6b4f, hemiInt: 1.05,
+    sunColor: 0xfff0cf, sunInt: 1.95, sunPos: [80, 90, -110],
+    groundColor: 0x1d6f9e,
     // binari / razzo
     railColor: 0x19c9ed, railGlow: 0x087b9b, tieColor: 0x344c55,
     rocketBody: 0xff4757, rocketAccent: 0xffd32a, rocketGlass: 0x9adfff,

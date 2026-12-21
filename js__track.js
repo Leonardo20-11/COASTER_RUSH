@@ -4,12 +4,11 @@
 // I chunk geometrici vengono riciclati: ~800m sempre pronti.
 // ============================================================
 import * as THREE from 'three';
-import { LANE_WIDTH, TRACK_HALF_WIDTH } from './js__config.js';
 
 const CHUNK_LEN = 100;          // lunghezza di un chunk (m)
 const STEP = 2;                 // campionamento trasversale (m)
-const RAIL_OFF = TRACK_HALF_WIDTH - 0.35;  // offset rotaie dal centro
-const RAIL_W = 0.32, RAIL_H = 0.24;
+const RAIL_W = 0.26;            // larghezza del singolo rail da grind (m)
+const RAIL_H = 0.12;            // altezza della sezione del rail (m)
 const VISIBLE_AHEAD = 8;        // chunk visibili davanti
 const RECYCLE_BEHIND = 2;       // chunk da eliminare dietro
 
@@ -106,12 +105,14 @@ export class Track {
   }
 
   _initMaterials() {
-    const m = this.map;
-    const themed = m.theme !== 'alpine';
-    this.matWood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.0 });
     this.matMetal = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.36, metalness: 0.7,
-      emissive: themed ? m.railColor : 0x000000, emissiveIntensity: themed ? 0.35 : 0,
+      vertexColors: true, roughness: 0.32, metalness: 0.82,
+      envMapIntensity: 1.1,
+    });
+    // strisce energetiche: materiale base non illuminato = sempre luminoso
+    this.matGlow = new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, opacity: 0.95,
+      blending: THREE.AdditiveBlending, depthWrite: false,
     });
   }
 
@@ -202,18 +203,13 @@ export class Track {
 
   // ---------- costruzione chunk geometrici ----------
   buildChunk(s0) {
-    const wood = new GeoBuilder();
     const metal = new GeoBuilder();
+    const glow = new GeoBuilder();
     const m = this.map;
-    const tmp = {};
     const stationAt = (s) => {
       const f = this.sample(s, this._out);
       return { p: f.pos.clone(), r: f.right.clone(), u: f.up.clone(), t: f.tan.clone() };
     };
-    const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-    const woodBase = new THREE.Color(m.tieColor);
-    if (m.theme === 'alpine') woodBase.setHex(0x8d6c47);
-    const steel = new THREE.Color(m.theme === 'alpine' ? 0xb4bcc0 : m.railColor);
     const hand = new THREE.Color(m.theme === 'alpine' ? 0xc9532f : m.railGlow);
     const dark = new THREE.Color(0x373d42);
     const strut = new THREE.Color(0x5a666c);
@@ -230,72 +226,88 @@ export class Track {
     };
     const rect = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
-    // One continuous magnetic grind rail: a single broad steel spine with cyan edge strips.
-    // The rider can balance and shift laterally across this one rail corridor.
-    const RAIL_HALF = 1.65;
-    const railBody = rect(-RAIL_HALF, RAIL_HALF, -0.02, 0.28);
-    const railTop = rect(-RAIL_HALF + 0.08, RAIL_HALF - 0.08, 0.265, 0.30);
-    const glowL = rect(-RAIL_HALF + 0.04, -RAIL_HALF + 0.12, 0.29, 0.34);
-    const glowR = rect(RAIL_HALF - 0.12, RAIL_HALF - 0.04, 0.29, 0.34);
-    const railDark = new THREE.Color(0x26343a);
-    const railSteel = new THREE.Color(0x87979d);
+    // ---- un unico rail metallico stretto, sospeso a mezz'aria ----
+    // Sezione esagonale: piano di grind piatto in cima (y=0), corpo in acciaio sotto.
+    const hw = RAIL_W / 2;
+    const railBody = [
+      [-hw, 0], [hw, 0], [hw, -0.035], [hw * 0.72, -RAIL_H], [-hw * 0.72, -RAIL_H], [-hw, -0.035],
+    ];
+    const glowStrip = rect(-0.05, 0.05, 0, 0.022);
+    const underGlow = rect(-0.03, 0.03, -0.045, -0.028);
+    const railSteel = new THREE.Color(m.theme === 'neon' || m.theme === 'space' ? m.railColor : 0x9fb2b8);
+    const railDark = new THREE.Color(0x2b343a);
     const railGlow = new THREE.Color(m.railColor);
+    const railInner = new THREE.Color(m.railGlow || m.railColor).multiplyScalar(0.8);
+    // Il rail si interrompe sui buchi: il giocatore deve saltare.
     for (let i = 0; i < st.length - 1; i++) {
+      const sMid = s0 + (i + 0.5) * STEP;
+      if (this.isGapFn(sMid)) continue;
       const a = st[i], b = st[i + 1];
-      metal.extrude(sect(a, railBody), sect(b, railBody), railDark);
-      metal.extrude(sect(a, railTop), sect(b, railTop), railSteel);
-      metal.extrude(sect(a, glowL), sect(b, glowL), railGlow);
-      metal.extrude(sect(a, glowR), sect(b, glowR), railGlow);
+      metal.extrude(sect(a, railBody), sect(b, railBody), railDark, false);
+      // anima esterna in acciaio lucido (due fasce laterali sottili)
+      metal.extrude(sect(a, [[-hw, -0.035], [-hw * 0.86, -0.035], [-hw * 0.86, -RAIL_H + 0.02], [-hw, -0.035]]),
+        sect(b, [[-hw, -0.035], [-hw * 0.86, -0.035], [-hw * 0.86, -RAIL_H + 0.02], [-hw, -0.035]]), railSteel, false);
+      metal.extrude(sect(a, [[hw * 0.86, -0.035], [hw, -0.035], [hw, -RAIL_H + 0.02], [hw * 0.86, -RAIL_H + 0.02]]),
+        sect(b, [[hw * 0.86, -0.035], [hw, -0.035], [hw, -RAIL_H + 0.02], [hw * 0.86, -RAIL_H + 0.02]]), railSteel, false);
+      metal.extrude(sect(a, [[-hw * 0.86, -RAIL_H + 0.02], [hw * 0.86, -RAIL_H + 0.02], [hw * 0.86, -RAIL_H], [-hw * 0.86, -RAIL_H]]),
+        sect(b, [[-hw * 0.86, -RAIL_H + 0.02], [hw * 0.86, -RAIL_H + 0.02], [hw * 0.86, -RAIL_H], [-hw * 0.86, -RAIL_H]]), railInner, false);
+      // striscia luminosa centrale sulla superficie di grind
+      glow.extrude(sect(a, glowStrip), sect(b, glowStrip), railGlow, false);
+      // alone luminoso sotto il rail (rilegatura magnetica)
+      glow.extrude(sect(a, underGlow), sect(b, underGlow), railGlow, false);
     }
 
-    // Short cross-ties underneath the single rail, like a suspended industrial coaster.
-    const TIE = rect(-2.25, 2.25, -0.34, -0.12);
-    const tieMat = new THREE.Color(m.theme === 'alpine' ? 0x594b3d : m.tieColor);
-    for (let k = 0; k < Math.floor(CHUNK_LEN / 2.2); k++) {
-      const ss = s0 + k * 2.2;
+    // Fascette di aggancio strette sotto il rail (ogni ~2.4m).
+    const CLAMP = rect(-0.34, 0.34, -0.30, -0.13);
+    const clampMat = new THREE.Color(m.theme === 'alpine' || m.theme === 'isles' ? 0x4c5a52 : m.tieColor);
+    for (let k = 0; k < Math.floor(CHUNK_LEN / 2.4); k++) {
+      const ss = s0 + k * 2.4 + 0.6;
       if (this.isGapFn(ss)) continue;
-      const a = stationAt(ss), b = stationAt(ss + 0.72);
-      wood.extrude(sect(a, TIE), sect(b, TIE), tieMat);
-      if (k % 3 === 0) {
-        const pad = rect(-0.18, 0.18, -0.48, -0.30);
-        metal.extrude(sect(a, pad), sect(b, pad), strut);
-      }
+      const a = stationAt(ss), b = stationAt(ss + 0.5);
+      metal.extrude(sect(a, CLAMP), sect(b, CLAMP), clampMat, false);
     }
 
-    // ---- suspended single-spine support towers ----
-    const SUP = 18, DEPTH = 42;
-    const legPoly = [[-0.18, -0.18], [0.18, -0.18], [0.18, 0.18], [-0.18, 0.18]];
-    const bracePoly = [[-0.09, -0.09], [0.09, -0.09], [0.09, 0.09], [-0.09, 0.09]];
-    const capPoly = rect(-2.0, 2.0, -0.18, 0.18);
+    // ---- pilastri di supporto: traliccio singolo al centro del rail ----
+    const SUP = 17, DEPTH = 42;
+    const colPoly = [[-0.3, -0.3], [0.3, -0.3], [0.3, 0.3], [-0.3, 0.3]];
+    const bracePoly = [[-0.1, -0.1], [0.1, -0.1], [0.1, 0.1], [-0.1, 0.1]];
+    const armPoly = rect(-1.15, 1.15, -0.14, 0.14);
     for (let j = 0; j < Math.floor(CHUNK_LEN / SUP); j++) {
-      const ss = s0 + j * SUP + 4;
+      const ss = s0 + j * SUP + 3;
       if (this.isGapFn(ss)) continue;
       const S = stationAt(ss);
-      const top = S.p.clone().addScaledVector(S.u, -0.12);
+      const top = S.p.clone().addScaledVector(S.u, -0.14);
       const bottom = top.clone(); bottom.y -= DEPTH;
-      const leftTop = top.clone().addScaledVector(S.r, -1.9);
-      const rightTop = top.clone().addScaledVector(S.r, 1.9);
-      const leftBottom = bottom.clone().addScaledVector(S.r, -3.1);
-      const rightBottom = bottom.clone().addScaledVector(S.r, 3.1);
-      metal.beam(leftTop, leftBottom, legPoly, strut);
-      metal.beam(rightTop, rightBottom, legPoly, strut);
-      metal.beam(leftTop, rightTop, capPoly, dark);
-      metal.beam(leftBottom, rightBottom, bracePoly, strut);
-      metal.beam(leftTop, rightBottom, bracePoly, strut);
-      metal.beam(rightTop, leftBottom, bracePoly, strut);
-      // A hanging central clamp visually connects the tower to the rail.
-      const clampA = S.p.clone().addScaledVector(S.u, -0.2);
-      const clampB = S.p.clone().addScaledVector(S.u, -1.2);
-      metal.beam(clampA, clampB, legPoly, hand);
+      // traversa sotto il rail
+      metal.beam(top.clone().addScaledVector(S.u, -0.18), top.clone().addScaledVector(S.u, -0.5), armPoly, strut);
+      // colonna centrale rastremata verso il basso
+      const mid = top.clone().lerp(bottom, 0.55);
+      metal.beam(top, mid, colPoly, strut);
+      metal.beam(mid, bottom, [[-0.2, -0.2], [0.2, -0.2], [0.2, 0.2], [-0.2, 0.2]], strut);
+      // diagonali di irrigidimento
+      const bl = bottom.clone().addScaledVector(S.r, -1.6);
+      const br = bottom.clone().addScaledVector(S.r, 1.6);
+      metal.beam(top.clone().addScaledVector(S.r, -0.4), bl, bracePoly, strut);
+      metal.beam(top.clone().addScaledVector(S.r, 0.4), br, bracePoly, strut);
+      metal.beam(bl, br, bracePoly, dark);
+      // morsetto luminoso che stringe il rail
+      const clampA = S.p.clone().addScaledVector(S.u, -0.14);
+      const clampB = S.p.clone().addScaledVector(S.u, -0.62);
+      metal.beam(clampA, clampB, colPoly, hand);
     }
 
     const group = new THREE.Group();
-    const wMesh = new THREE.Mesh(wood.build(), this.matWood);
-    wMesh.castShadow = true; wMesh.receiveShadow = true;
-    const mMesh = new THREE.Mesh(metal.build(), this.matMetal);
-    mMesh.castShadow = true; mMesh.receiveShadow = true;
-    wMesh.frustumCulled = false; mMesh.frustumCulled = false;
-    group.add(wMesh, mMesh);
+    if (metal.pos.length) {
+      const mMesh = new THREE.Mesh(metal.build(), this.matMetal);
+      mMesh.castShadow = true; mMesh.receiveShadow = true;
+      mMesh.frustumCulled = false;
+      group.add(mMesh);
+    }
+    if (glow.pos.length) {
+      const gMesh = new THREE.Mesh(glow.build(), this.matGlow);
+      gMesh.frustumCulled = false;
+      group.add(gMesh);
+    }
 
     group.userData.s0 = s0;
     this.scene.add(group);
@@ -320,6 +332,6 @@ export class Track {
     }
   }
 
-  // posizione del centro corsia laterale: laneIndex -1..1
-  laneOffset(laneIndex) { return laneIndex * LANE_WIDTH; }
+  // offset laterale del lean: leanIndex -1..1 -> -LEAN_MAX..+LEAN_MAX
+  laneOffset(leanIndex) { return leanIndex * 0.55; }
 }

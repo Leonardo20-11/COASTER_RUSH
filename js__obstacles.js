@@ -4,7 +4,7 @@
 // vagone chiuso (cambia corsia), buco (salta).
 // ============================================================
 import * as THREE from 'three';
-import { LANE_WIDTH, OBSTACLE } from './js__config.js';
+import { LEAN_MAX, OBSTACLE } from './js__config.js';
 import { makeGlowTexture } from './js__particles.js';
 
 
@@ -176,7 +176,6 @@ export class Obstacles {
   // ---------- modelli (costruiti una volta, poi clonati) ----------
   _buildTemplates() {
     const M = this._mats;
-    const W = LANE_WIDTH * 0.9;
     const T = {};
     const box = (g, mat, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => {
       const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -193,91 +192,107 @@ export class Obstacles {
       sp.scale.setScalar(0.95 * size); sp.position.set(x, y, z); g.add(sp);
     };
 
-    // barriera bassa: due assi a strisce su cavalletti con lampeggiante
-    const barrierModel = (width, withLamps) => {
-      const g = new THREE.Group();
-      box(g, M.hazardRW, width, 0.34, 0.1, 0, 0.96, 0);
-      box(g, M.hazardRW, width, 0.34, 0.1, 0, 0.52, 0);
-      for (const sx of [-1, 1]) {
-        const x = sx * (width / 2 - 0.1);
-        box(g, M.steel, 0.12, 1.2, 0.12, x, 0.6, 0);
-        box(g, M.steel, 0.14, 0.1, 1.1, x, 0.05, 0);
-        box(g, M.steel, 0.07, 0.07, 0.95, x, 0.45, 0.28, -0.75, 0, 0);
-        box(g, M.steel, 0.07, 0.07, 0.95, x, 0.45, -0.28, 0.75, 0, 0);
-        if (withLamps) lamp(g, M.lampOrange, this.lampOrangeGlow, x, 1.32, 0);
-      }
-      // sacchi di zavorra
-      for (const sx of [-1, 1]) {
-        const sb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), M.wood);
-        sb.scale.set(1.5, 0.6, 1); sb.position.set(sx * (width / 2 - 0.1), 0.14, 0.45); g.add(sb);
-      }
-      return g;
-    };
-    T.barrier = mergeGroup(barrierModel(W, true));
-    T.gap = mergeGroup(barrierModel(LANE_WIDTH * 3 + 1.2, true));
-
-    // portale alto: si passa abbassandosi
+    // ---- barriera bassa: si salta ----
+    // traversa stretta al centro del rail, con warning stripes e lampeggianti
     {
       const g = new THREE.Group();
-      const pw = W + 0.5;
+      const w = 1.35;
+      box(g, M.hazardRW, w, 0.34, 0.1, 0, 0.82, 0);
+      box(g, M.hazardRW, w, 0.34, 0.1, 0, 0.44, 0);
       for (const sx of [-1, 1]) {
-        box(g, M.steel, 0.28, 3.0, 0.28, sx * (pw / 2 - 0.05), 1.5, 0);
-        box(g, M.hazardYB, 0.34, 0.9, 0.34, sx * (pw / 2 - 0.05), 0.45, 0);
-        box(g, M.steel, 0.5, 0.12, 0.5, sx * (pw / 2 - 0.05), 0.06, 0);
-        box(g, M.steel, 0.1, 0.1, 1.0, sx * (pw / 2 - 0.05), 1.9, 0.0);
+        const x = sx * (w / 2 - 0.08);
+        box(g, M.steel, 0.1, 0.95, 0.1, x, 0.48, 0);
+        box(g, M.steel, 0.12, 0.08, 0.5, x, 0.04, 0);
+        lamp(g, M.lampOrange, this.lampOrangeGlow, x, 1.06, 0, 0.8);
       }
-      box(g, M.hazardYB, pw, 0.56, 0.46, 0, 1.9, 0);
-      box(g, M.roof, pw, 0.72, 0.22, 0, 2.55, 0);
-      const ban = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.2, 0.62), M.banner);
-      ban.position.set(0, 2.55, -0.121); ban.rotation.y = Math.PI; g.add(ban);
-      for (const sx of [-1, 1]) lamp(g, M.lampRed, this.lampRedGlow, sx * (pw / 2 - 0.3), 1.58, -0.2);
+      // supporto centrale sotto il rail
+      box(g, M.steel, 0.16, 0.4, 0.16, 0, -0.1, 0);
+      T.barrier = mergeGroup(g);
+    }
+
+    // ---- portale alto: si striscia sotto (duck) ----
+    {
+      const g = new THREE.Group();
+      const pw = 1.9;
+      for (const sx of [-1, 1]) {
+        const x = sx * (pw / 2 - 0.05);
+        box(g, M.steel, 0.16, 2.7, 0.16, x, 1.35, 0);
+        box(g, M.hazardYB, 0.22, 0.5, 0.22, x, 0.25, 0);
+        box(g, M.steel, 0.4, 0.1, 0.4, x, 0.05, 0);
+      }
+      // traversa superiore: bordo pericoloso + pannello "DUCK"
+      box(g, M.hazardYB, pw, 0.4, 0.34, 0, 1.85, 0);
+      box(g, M.roof, pw + 0.3, 0.5, 0.5, 0, 2.25, 0);
+      const ban = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.3, 0.42), M.banner);
+      ban.position.set(0, 1.85, -0.18); ban.rotation.y = Math.PI; g.add(ban);
+      for (const sx of [-1, 1]) lamp(g, M.lampRed, this.lampRedGlow, sx * (pw / 2 - 0.25), 1.45, -0.15, 0.8);
       T.beam = mergeGroup(g);
     }
 
-    // vagone merci
+    // ---- catasta di container: si salta (blocco basso) ----
     {
       const g = new THREE.Group();
-      const L = 3.0;
-      box(g, M.steel, 1.9, 0.22, L + 0.3, 0, 0.46, 0);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        cyl(g, M.wagonDark, 0.32, 0.16, sx * 0.93, 0.32, sz * 1.0, 0, 0, Math.PI / 2, 14);
-        cyl(g, M.steelLight, 0.12, 0.2, sx * 0.93, 0.32, sz * 1.0, 0, 0, Math.PI / 2, 8);
-      }
-      box(g, M.body, 2.0, 1.55, L, 0, 1.35, 0);
-      box(g, M.trim, 2.06, 0.2, L + 0.04, 0, 0.72, 0);
-      box(g, M.stripe, 2.05, 0.1, L + 0.03, 0, 1.55, 0);
-      for (let i = 0; i < 5; i++) box(g, M.trim, 2.06, 1.2, 0.07, 0, 1.28, -L / 2 + 0.3 + i * (L - 0.6) / 4);
-      box(g, M.roof, 2.24, 0.16, L + 0.24, 0, 2.2, 0);
-      box(g, M.roof, 1.5, 0.14, L - 0.2, 0, 2.34, 0);
-      box(g, M.steel, 0.75, 0.3, 0.75, 0, 2.58, 0.2);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        box(g, M.glass, 0.05, 0.5, 0.85, sx * 1.02, 1.85, sz * 0.8);
-        box(g, M.steelLight, 0.07, 0.07, 0.95, sx * 1.02, 2.13, sz * 0.8);
-      }
-      // retro (verso il giocatore): scaletta e fanali
-      for (const sx of [-1, 1]) {
-        box(g, M.steelLight, 0.06, 1.7, 0.06, sx * 0.32, 1.35, -L / 2 - 0.07);
-        lamp(g, M.lampRed, this.lampRedGlow, sx * 0.8, 1.0, -L / 2 - 0.04, 0.9);
-        cyl(g, M.steel, 0.1, 0.35, sx * 0.62, 0.62, -L / 2 - 0.2, Math.PI / 2, 0, 0, 8);
-        cyl(g, M.steel, 0.1, 0.35, sx * 0.62, 0.62, L / 2 + 0.2, Math.PI / 2, 0, 0, 8);
-      }
-      for (let i = 0; i < 5; i++) box(g, M.steelLight, 0.7, 0.05, 0.06, 0, 0.75 + i * 0.34, -L / 2 - 0.07);
-      lamp(g, M.lampRed, this.lampRedGlow, 0, 2.78, -0.4, 1.1);
-      T.wagon = mergeGroup(g);
+      const crate = (w, h, d, x, y, z, mat) => box(g, mat, w, h, d, x, y, z);
+      // due container accatastati, giallo/nero + rosso
+      crate(1.15, 0.72, 1.5, 0, 0.36, 0, M.hazardYB);
+      crate(0.95, 0.6, 1.3, 0.06, 1.02, -0.05, M.body);
+      crate(0.8, 0.5, 1.1, -0.04, 1.57, 0.02, M.trim);
+      // cinghie
+      for (const sz of [-0.55, 0.55]) box(g, M.steel, 1.25, 1.75, 0.07, 0, 0.88, sz);
+      // rotolo di cavo sopra
+      cyl(g, M.wagonDark, 0.22, 1.3, 0, 1.95, 0, 0, 0, Math.PI / 2, 12);
+      T.cargo = mergeGroup(g);
     }
 
-    // cartelli di avviso (da posizionare ai lati del binario)
+    // ---- side hazard: braccio con lama sul fianco del rail ----
+    // si schiva con il LEAN (o saltando). side = +1 destra, -1 sinistra.
+    const makeSide = (side) => {
+      const g = new THREE.Group();
+      // pilastro laterale fuori dal rail
+      box(g, M.steel, 0.14, 1.5, 0.14, side * 1.0, 0.7, 0);
+      box(g, M.steel, 0.3, 0.12, 0.3, side * 1.0, -0.05, 0);
+      // braccio orizzontale che sporge sul rail
+      box(g, M.steel, 0.95, 0.12, 0.12, side * 0.55, 0.85, 0);
+      // lama circolare (disco seghettato) che rote
+      const blade = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 20), M.steelLight);
+      disc.rotation.x = Math.PI / 2;
+      blade.add(disc);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.12, 10), M.lampOrange);
+      hub.rotation.x = Math.PI / 2;
+      blade.add(hub);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.07), M.hazardRW);
+        tooth.position.set(Math.cos(a) * 0.38, Math.sin(a) * 0.38, 0);
+        tooth.rotation.z = a;
+        blade.add(tooth);
+      }
+      blade.position.set(side * 0.5, 0.82, 0);
+      g.add(blade);
+      const glowSp = new THREE.Sprite(this.lampOrangeGlow);
+      glowSp.scale.setScalar(1.4); glowSp.position.set(side * 0.5, 0.82, 0);
+      g.add(glowSp);
+      g.userData.blade = blade;
+      g.traverse(o => { o.userData.shared = true; });
+      return g;
+    };
+    T.sideR = makeSide(1);
+    T.sideL = makeSide(-1);
+
+    // cartelli di avviso (da posizionare ai lati del rail)
     const signModel = (mat) => {
       const g = new THREE.Group();
-      box(g, M.steel, 0.14, 3.6, 0.14, 0, 0.7, 0);
-      box(g, M.roof, 1.9, 1.9, 0.1, 0, 2.2, 0);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), mat);
-      face.position.set(0, 2.2, -0.056); face.rotation.y = Math.PI; g.add(face);
-      return mergeGroup(g);
+      box(g, M.steel, 0.1, 3.0, 0.1, 0, 0.6, 0);
+      box(g, M.roof, 1.5, 1.5, 0.08, 0, 1.9, 0);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), mat);
+      face.position.set(0, 1.9, -0.045); face.rotation.y = Math.PI; g.add(face);
+      g.traverse(o => { if (o.isMesh) o.userData.shared = true; });
+      return g;
     };
     T.signjump = signModel(M.signJump);
     T.signduck = signModel(M.signDuck);
-    T.signlane = signModel(M.signLane);
+    T.signlean = signModel(M.signLane);
     this._tpl = T;
   }
 
@@ -324,70 +339,60 @@ export class Obstacles {
   _genRow(s) {
     const d = this._difficulty();
     const roll = Math.random();
-    // buco: sempre saltabile, più probabile a velocità alta
-    if (roll < 0.14 + d * 0.08 && s > 80) {
+    // buco nel rail: sempre saltabile, più probabile a velocità alta
+    if (roll < 0.13 + d * 0.07 && s > 80) {
       this._genGap(s);
       return;
     }
-    // scegli tipo e corsie occupate
-    let type;
+    // pattern: ostacolo centrale (salta/abbassa) e/o side hazard (lean)
     const r2 = Math.random();
-    if (r2 < 0.38) type = 'barrier';
-    else if (r2 < 0.68) type = 'wagon';
-    else type = 'beam';
+    let center = 'barrier';
+    if (r2 < 0.30) center = 'barrier';
+    else if (r2 < 0.52) center = 'beam';
+    else if (r2 < 0.72) center = 'cargo';
+    else center = null; // solo side hazard
 
-    // numero di corsie occupate cresce con la difficoltà (mai 3 per wagon)
-    let nLanes = 1;
-    if (Math.random() < 0.3 + d * 0.45) nLanes = 2;
-    if (type === 'wagon' && nLanes === 2 && Math.random() < 0.4) nLanes = 3;
-    if (type === 'wagon' && nLanes === 3 && Math.random() < 0.5) nLanes = 2;
+    let side = 0;
+    const sideChance = 0.35 + d * 0.4;
+    if (Math.random() < sideChance || center === null) {
+      side = Math.random() < 0.5 ? -1 : 1;
+      if (center === null && Math.random() < 0.4) center = 'barrier'; // combo
+    }
+    if (center === null && side === 0) center = 'barrier';
 
-    // scegli corsie casuali
-    const laneSet = new Set();
-    while (laneSet.size < Math.min(nLanes, 3)) laneSet.add(Math.floor(Math.random() * 3) - 1);
-    const lanes = [...laneSet];
-
-    // a difficoltà alta: a volte mescola tipi per corsia (barriera+trave)
-    const mixed = d > 0.45 && Math.random() < 0.3;
-    this._buildRow(s, type, lanes, mixed);
-    this.rows.push({ s, type, lanes, mixed, laneTypes: this._lastLaneTypes, group: this._lastGroup });
+    this._buildRow(s, center, side);
+    this.rows.push({ s, type: center || 'side', side, blades: this._lastBlades, group: this._lastGroup });
   }
 
-  _buildRow(s, type, lanes, mixed) {
+  _buildRow(s, centerType, side) {
     const f = this.track.sample(s, this.track._out);
     const g = new THREE.Group();
-    const mats = this._mats;
-    const mk = (laneIdx, builder) => {
-      const sub = builder();
-      sub.position.copy(f.pos)
-        .addScaledVector(f.right, laneIdx * LANE_WIDTH)
-        .addScaledVector(f.up, 0);
-      // orienta lungo la tangente
+    this._lastBlades = [];
+    const addAt = (mesh) => {
+      mesh.position.copy(f.pos);
       const m4 = new THREE.Matrix4().lookAt(
         new THREE.Vector3(), f.tan.clone().negate(), f.up);
-      sub.quaternion.setFromRotationMatrix(m4);
-      g.add(sub);
+      mesh.quaternion.setFromRotationMatrix(m4);
+      g.add(mesh);
+      return mesh;
     };
 
-    if (!mixed) {
-      this._lastLaneTypes = {};
-      for (const l of lanes) { mk(l, () => this._obstacleMesh(type)); this._lastLaneTypes[l] = type; }
-    } else {
-      // misto: alterna barrier/beam per corsia
-      this._lastLaneTypes = {};
-      lanes.forEach((l, i) => {
-        const t = i % 2 === 0 ? 'barrier' : 'beam';
-        mk(l, () => this._obstacleMesh(t));
-        this._lastLaneTypes[l] = t;
-      });
+    if (centerType) addAt(this._tpl[centerType].clone());
+    if (side !== 0) {
+      const sm = this._tpl[side > 0 ? 'sideR' : 'sideL'].clone();
+      // il bulo laterale e' nel piano del rail: ruota di 90° per stare sul fianco
+      addAt(sm);
+      const blade = sm.children.find(c => c.isGroup);
+      if (blade) this._lastBlades.push(blade);
     }
     // cartelli di avviso ai due lati, prima della fila
-    const warnS = s - 16;
+    const warnS = s - 15;
     const fw = this.track.sample(warnS, this.track._out);
-    const key = type === 'beam' ? 'signduck' : type === 'wagon' ? 'signlane' : 'signjump';
-    for (const side of [-1, 1]) {
+    const key = centerType === 'beam' ? 'signduck'
+      : (side !== 0 && !centerType) ? 'signlean' : 'signjump';
+    for (const sd of [-1, 1]) {
       const sign = this._tpl[key].clone();
-      sign.position.copy(fw.pos).addScaledVector(fw.right, side * 5.4).addScaledVector(fw.up, -0.5);
+      sign.position.copy(fw.pos).addScaledVector(fw.right, sd * 2.6).addScaledVector(fw.up, -0.2);
       const m4 = new THREE.Matrix4().lookAt(new THREE.Vector3(), fw.tan.clone().negate(), fw.up);
       sign.quaternion.setFromRotationMatrix(m4);
       g.add(sign);
@@ -397,22 +402,19 @@ export class Obstacles {
     this._lastGroup = g;
   }
 
-  _obstacleMesh(type) {
-    return this._tpl[type].clone();
-  }
-
   _genGap(s) {
-    const len = 5 + Math.random() * 2.5;
+    const len = 4.5 + Math.random() * 2.5;
     this.gaps.push({ s0: s, s1: s + len });
     // segnaletica: barretti ai bordi del buco
     for (const edge of [s - 1, s + len + 1]) {
       const f = this.track.sample(edge, this.track._out);
-      const g = this._tpl.gap.clone();
+      const g = this._tpl.barrier.clone();
+      g.scale.setScalar(0.8);
       g.position.copy(f.pos);
       const m4 = new THREE.Matrix4().lookAt(new THREE.Vector3(), f.tan.clone().negate(), f.up);
       g.quaternion.setFromRotationMatrix(m4);
       this.scene.add(g);
-      this.rows.push({ s: edge, type: 'gapEdge', lanes: [-1, 0, 1], group: g });
+      this.rows.push({ s: edge, type: 'gapEdge', side: 0, blades: [], group: g });
     }
   }
 
@@ -423,7 +425,7 @@ export class Obstacles {
 
   // ---------- monete ----------
   _genCoins(s) {
-    // non generare monete troppo vicino a ostacoli "wagon" senza salti
+    // non generare monete troppo vicino a ostacoli "cargo" senza salti
     const roll = Math.random();
     if (roll < OBSTACLE.coinArcChance) {
       // arco sopra un buco o barriera vicina
@@ -432,28 +434,34 @@ export class Obstacles {
       const n = 6;
       for (let i = 0; i < n; i++) {
         const t = i / (n - 1);
-        this._addCoin(arcS - 4 + t * 8, 0, 1.0 + Math.sin(t * Math.PI) * 1.8);
+        this._addCoin(arcS - 4 + t * 8, 0, 1.0 + Math.sin(t * Math.PI) * 1.6);
       }
       return;
     }
-    // linea in una corsia casuale
-    const lane = Math.floor(Math.random() * 3) - 1;
+    // linea al centro del rail o linea "lean" su un fianco
+    const leanRoll = Math.random();
+    let lx = 0, y;
+    if (leanRoll < 0.45) { lx = (Math.random() < 0.5 ? -1 : 1) * (0.28 + Math.random() * 0.15); }
+    y = Math.random() < 0.3 ? 1.15 : 0.4;
     const n = 4 + Math.floor(Math.random() * 4);
-    const y = Math.random() < 0.3 ? 1.2 : 0.55; // a mezz'aria o a filo binario
-    for (let i = 0; i < n; i++) this._addCoin(s + i * 2.8, lane, y);
+    for (let i = 0; i < n; i++) this._addCoin(s + i * 2.6, lx, y);
   }
 
-  _addCoin(s, laneIdx, y) {
+  _addCoin(s, leanX, y) {
     if (this.coins.length >= COIN_CAP) return;
     const f = this.track.sample(s, this.track._out);
     const p = f.pos.clone()
-      .addScaledVector(f.right, laneIdx * LANE_WIDTH)
+      .addScaledVector(f.right, leanX)
       .addScaledVector(f.up, y);
-    this.coins.push({ s, x: p.x, y: p.y, z: p.z, laneIdx, yOff: y, taken: false });
+    this.coins.push({ s, x: p.x, y: p.y, z: p.z, leanX, taken: false });
   }
 
   // ---------- update ----------
   update(playerS, playerPos, playerVel) {
+    // lame dei side hazard sempre in rotazione
+    for (const r of this.rows) {
+      if (r.blades) for (const b of r.blades) b.rotation.z += 0.28;
+    }
     // lampeggianti sincronizzati
     const bl = 0.35 + 0.65 * (Math.sin(this.time * 7) > 0 ? 1 : 0.15);
     this.lampOrangeGlow.opacity = 0.85 * bl;
@@ -505,27 +513,47 @@ export class Obstacles {
   }
 
   // ---------- collisione ----------
-  // player: {s, laneX (offset laterale), bottom (jumpY), top, halfW}
+  // player: {s, leanX (offset laterale sul rail), bottom (jumpY), top}
   checkCollision(player) {
     for (const row of this.rows) {
       const ds = row.s - player.s;
       if (ds < -3 || ds > 3) continue;
       if (row.type === 'gapEdge') continue;
-      for (const l of row.lanes) {
-        const laneCx = l * LANE_WIDTH;
-        if (Math.abs(player.laneX - laneCx) > 0.58) continue;
-        // fascia verticale (nei mixed usa il tipo reale della corsia)
-        const t = row.mixed && row.laneTypes ? row.laneTypes[l] : row.type;
-        if (t === 'barrier' && player.bottom < 1.15 && player.top > 0.2) return row;
-        if (t === 'beam' && player.top > 1.55 && player.bottom < 2.9) return row;
-        if (t === 'wagon' && player.top > 0.4 && player.bottom < 2.75) return row;
-      }
+      const t = row.type;
+      // ostacoli centrali: occupano tutto il rail
+      if (t === 'barrier' && player.bottom < 1.1 && player.top > 0.15) return row;
+      if (t === 'cargo' && player.bottom < 1.95 && player.top > 0.15) return row;
+      if (t === 'beam' && player.top > 1.5 && player.bottom < 2.7) return row;
+      // side hazard: pericolo sul fianco indicato — bisogna sporgersi DALL'ALTRO LATO (o saltare)
+      if (row.side !== 0 && player.leanX * row.side > -0.12
+          && player.bottom < 1.45 && player.top > 0.2) return row;
     }
-    // buchi
+    // buchi nel rail
     for (const g of this.gaps) {
       if (player.s > g.s0 + 0.3 && player.s < g.s1 - 0.3 && player.bottom < 0.5) return { type: 'gap' };
     }
     return null;
+  }
+
+  // ---------- near-miss: rileva i passaggi stretti senza morire ----------
+  // ritorna {s, type, dist} del pericolo piu' vicino entro ~5m
+  nearMiss(player) {
+    let best = null;
+    for (const row of this.rows) {
+      const ds = row.s - player.s;
+      if (ds < -5 || ds > 5 || row.type === 'gapEdge') continue;
+      const t = row.type;
+      let threat = false;
+      if (t === 'barrier' && player.bottom < 1.55 && player.top > 0.15) threat = true;
+      else if (t === 'cargo' && player.bottom < 2.4 && player.top > 0.15) threat = true;
+      else if (t === 'beam' && player.top > 1.0 && player.bottom < 2.7) threat = true;
+      else if (row.side !== 0 && player.leanX * row.side > -0.5
+               && player.bottom < 1.7 && player.top > 0.1) threat = true;
+      if (!threat) continue;
+      const d = Math.abs(ds);
+      if (!best || d < best.dist) best = { s: row.s, type: t, dist: d };
+    }
+    return best;
   }
 
   _recycle(playerS) {

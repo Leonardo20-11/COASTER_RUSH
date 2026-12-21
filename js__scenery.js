@@ -15,6 +15,7 @@ export class Scenery {
     this.map = mapCfg;
     this.particles = particles;
     this.theme = mapCfg.theme;
+    this.isCoastal = mapCfg.theme !== 'space';   // arcipelago + oceano per tutti i temi "diurni"
     this.items = [];
     this.nextDecorS = 30;
     this.fireworkTimer = 9999;
@@ -23,6 +24,9 @@ export class Scenery {
     this._mats = {};
     this._buildLightsAndSky();
     this._buildGround();
+    this._buildClouds();
+    this._buildIslands();
+    this._buildMist();
     this._buildAlpineBackdrop();
     this._buildAmbientPoints();
   }
@@ -53,7 +57,7 @@ export class Scenery {
   _buildLightsAndSky() {
     const m = this.map;
     scene_fog: {
-      this.scene.fog = new THREE.FogExp2(this.theme === 'ice' ? 0xbacbd0 : 0xb7c5c0, 0.0018);
+      this.scene.fog = new THREE.FogExp2(m.fogColor ?? 0xb7c5c0, m.fogDensity ?? 0.0018);
     }
     // luci
     this.hemi = new THREE.HemisphereLight(m.hemiSky, m.hemiGround, 0.55);
@@ -164,8 +168,16 @@ export class Scenery {
     }
   }
 
-  // ---------------- terreno lontano ----------------
+  // ---------------- terreno / oceano ----------------
   _buildGround() {
+    // --- ARCIPELAGO / OCEANO ---
+    // Per i temi diurni il "terreno" e' un oceano animato con riflessi del sole.
+    if (this.isCoastal) {
+      this._buildOcean();
+      return;
+    }
+
+    // ---- terreno lontano (solo tema spazio: pianeta scuro) ----
     const geo = new THREE.CircleGeometry(1100, 64);
     // Texture procedurale multi-scala: erba, terra e variazioni cromatiche naturali.
     const size = 512;
@@ -229,6 +241,120 @@ export class Scenery {
     }
   }
 
+  // ---------------- oceano animato ----------------
+  _buildOcean() {
+    const size = 256;
+    const px = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4;
+        // increspature casuali per il bump map
+        const n = Math.sin(x * 0.11 + Math.sin(y * 0.07) * 3) * Math.cos(y * 0.09 + Math.sin(x * 0.05) * 2)
+          + Math.sin((x + y) * 0.23) * 0.5;
+        const v = Math.floor(128 + n * 60 + (Math.random() - 0.5) * 24);
+        px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
+      }
+    }
+    const bump = new THREE.DataTexture(px, size, size, THREE.RGBAFormat);
+    bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+    bump.repeat.set(60, 60);
+    bump.needsUpdate = true;
+    const deep = this.theme === 'ice' ? 0x274b63 : this.theme === 'neon' ? 0x14273c : 0x14608c;
+    const mat = new THREE.MeshStandardMaterial({
+      color: deep, roughness: 0.22, metalness: 0.45,
+      bumpMap: bump, bumpScale: 0.9,
+      envMapIntensity: 1.4,
+    });
+    const geo = new THREE.CircleGeometry(1600, 56);
+    this.ocean = new THREE.Mesh(geo, mat);
+    this.ocean.rotation.x = -Math.PI / 2;
+    this.ocean.position.y = -40;
+    this.ocean.receiveShadow = true;
+    this.scene.add(this.ocean);
+    this.oceanBump = bump;
+  }
+
+  // ---------------- nuvole volumetriche (cluster di sprite) ----------------
+  _buildClouds() {
+    this.clouds = [];
+    const N = this.theme === 'space' ? 5 : 18;
+    for (let i = 0; i < N; i++) {
+      const cl = new THREE.Group();
+      const puffs = 3 + Math.floor(Math.random() * 3);
+      for (let j = 0; j < puffs; j++) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: this.glowTex,
+          color: this.theme === 'ice' ? 0xf4faff : this.theme === 'neon' ? 0x8fa8c8 : 0xffffff,
+          transparent: true,
+          opacity: 0.32 + Math.random() * 0.3,
+          depthWrite: false, fog: false,
+        }));
+        const sc = 34 + Math.random() * 55;
+        sp.scale.set(sc * (1.3 + Math.random() * 0.5), sc * 0.52, 1);
+        sp.position.set((Math.random() - 0.5) * 90, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 40);
+        cl.add(sp);
+      }
+      const a = Math.random() * Math.PI * 2;
+      const r = 120 + Math.random() * 480;
+      this.clouds.push({
+        g: cl, phase: Math.random() * Math.PI * 2,
+        ox: Math.cos(a) * r, oz: Math.sin(a) * r,
+        oy: 55 + Math.random() * 70, spin: 0.004 + Math.random() * 0.006,
+      });
+      this.scene.add(cl);
+    }
+  }
+
+  // ---------------- isole lontane sull'orizzonte ----------------
+  _buildIslands() {
+    if (!this.isCoastal) { this.islands = null; return; }
+    this.islands = new THREE.Group();
+    const sandMat = this._mat(0xe6d6a4, { rough: 1, metal: 0 });
+    const hillMat = this._mat(0x3f7a4e, { rough: 1, metal: 0 });
+    const rockMat = this._mat(0x5d6a63, { rough: 1, metal: 0 });
+    const N = 14;
+    for (let i = 0; i < N; i++) {
+      const isl = new THREE.Group();
+      const sc = 0.8 + Math.random() * 1.8;
+      const sand = new THREE.Mesh(new THREE.CircleGeometry(26 * sc, 20), sandMat);
+      sand.rotation.x = -Math.PI / 2; sand.position.y = 0.5;
+      isl.add(sand);
+      const hill = new THREE.Mesh(new THREE.ConeGeometry(15 * sc, 20 * sc + 8, 7), hillMat);
+      hill.position.y = 8 * sc; hill.rotation.y = Math.random() * 3;
+      isl.add(hill);
+      const rock = new THREE.Mesh(new THREE.ConeGeometry(7 * sc, 10 * sc, 6), rockMat);
+      rock.position.set(10 * sc, 4 * sc, 6 * sc); rock.rotation.z = 0.25;
+      isl.add(rock);
+      const a = (i / N) * Math.PI * 2 + Math.random() * 0.4;
+      const r = 430 + Math.random() * 260;
+      isl.position.set(Math.cos(a) * r, -39 + Math.random() * 6, Math.sin(a) * r);
+      isl.rotation.y = Math.random() * Math.PI * 2;
+      this.islands.add(isl);
+    }
+    this.scene.add(this.islands);
+  }
+
+  // ---------------- foschia bassa sull'oceano ----------------
+  _buildMist() {
+    if (!this.isCoastal) { this.mists = null; return; }
+    this.mists = [];
+    for (let i = 0; i < 10; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.glowTex, color: 0xdff2fa, transparent: true,
+        opacity: 0.10 + Math.random() * 0.08, depthWrite: false, fog: false,
+      }));
+      const sc = 120 + Math.random() * 160;
+      sp.scale.set(sc, sc * 0.28, 1);
+      const a = Math.random() * Math.PI * 2;
+      const r = 60 + Math.random() * 380;
+      this.mists.push({
+        sp, ox: Math.cos(a) * r, oz: Math.sin(a) * r, phase: Math.random() * Math.PI * 2,
+        oy: -36 + Math.random() * 10, spin: (Math.random() - 0.5) * 0.004,
+      });
+      this.scene.add(sp);
+    }
+  }
+
   // ---------------- paesaggio alpino realistico ----------------
   _buildAlpineBackdrop() {
     this.mountainRing = new THREE.Group();
@@ -240,9 +366,11 @@ export class Scenery {
       const geo = new THREE.ConeGeometry(width, height, 11, 5);
       const pos = geo.attributes.position;
       const colors = [];
-      const cRockA = new THREE.Color(0x515e5c);
-      const cRockB = new THREE.Color(0x89918a);
-      const cSnow = new THREE.Color(0xe4e9e7);
+      // palette per tema: verde costiero per arcipelaghi, neve per ghiaccio, grigio per spazio
+      const coastal = this.isCoastal && this.theme !== 'ice';
+      const cRockA = coastal ? new THREE.Color(0x4d6a4c) : new THREE.Color(this.theme === 'ice' ? 0x7d97a4 : 0x515e5c);
+      const cRockB = coastal ? new THREE.Color(0x86a184) : new THREE.Color(this.theme === 'ice' ? 0xb9cdd4 : 0x89918a);
+      const cSnow = coastal ? new THREE.Color(0xe9e2c4) : new THREE.Color(this.theme === 'ice' ? 0xf4fafd : 0xe4e9e7);
       for (let i = 0; i < pos.count; i++) {
         let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
         const h = (y + height * 0.5) / height;
@@ -400,13 +528,157 @@ export class Scenery {
   }
 
   _spawnDecor(s) {
-    // Foreste e rocce alpine al posto delle decorazioni fantasy.
     const side = Math.random() < 0.5 ? -1 : 1;
     const lat = side * (13 + Math.random() * 36);
-    this._decorAlpine(s, lat, Math.floor(Math.random() * 5));
+    if (this.isCoastal) {
+      // arcipelago: scogliere, pale eoliche, ponti di legno, palme
+      this._decorIsles(s, lat, Math.floor(Math.random() * 5));
+      if (Math.random() < 0.6) {
+        this._decorIsles(s + 4 + Math.random() * 8, -side * (15 + Math.random() * 34), Math.floor(Math.random() * 5));
+      }
+      return;
+    }
+    if (this.theme === 'neon') this._decorNeon(s, lat, Math.floor(Math.random() * 5));
+    else if (this.theme === 'ice') this._decorIce(s, lat, Math.floor(Math.random() * 5));
+    else if (this.theme === 'space') this._decorSpace(s, lat, Math.floor(Math.random() * 5));
+    else this._decorAlpine(s, lat, Math.floor(Math.random() * 5));
     if (Math.random() < 0.72) {
       const otherSide = -side * (15 + Math.random() * 38);
-      this._decorAlpine(s + 3 + Math.random() * 7, otherSide, Math.floor(Math.random() * 5));
+      if (this.theme === 'neon') this._decorNeon(s + 3 + Math.random() * 7, otherSide, Math.floor(Math.random() * 5));
+      else if (this.theme === 'ice') this._decorIce(s + 3 + Math.random() * 7, otherSide, Math.floor(Math.random() * 5));
+      else if (this.theme === 'space') this._decorSpace(s + 3 + Math.random() * 7, otherSide, Math.floor(Math.random() * 5));
+      else this._decorAlpine(s + 3 + Math.random() * 7, otherSide, Math.floor(Math.random() * 5));
+    }
+  }
+
+  // ---------------- decorazioni costiere (arcipelago) ----------------
+  // posizionate rispetto al livello dell'oceano (f.pos.y - 40) o del rail
+  _decorIsles(s, lat, pick) {
+    const f = this.track.sample(s, this.track._out);
+    const seaY = f.pos.y - 40;
+    const railY = f.pos.y;
+    const put = (g, y, yaw, lateral = lat) => {
+      g.position.copy(f.pos).addScaledVector(f.right, lateral);
+      g.position.y = y;
+      g.rotation.y = yaw !== undefined ? yaw : Math.random() * Math.PI * 2;
+      this.scene.add(g);
+      this.items.push({ s, group: g, update: g.userData.update || null });
+    };
+    const m = this.map;
+    const metal = this._mat(this.theme === 'neon' ? 0x8a93b8 : 0x9aa8a4, { metal: 0.75, rough: 0.4 });
+    const darkMetal = this._mat(0x3c474d, { metal: 0.7, rough: 0.5 });
+    const rockA = this._mat(this.theme === 'ice' ? 0x6a8296 : 0x6f7a68, { rough: 1, metal: 0 });
+    const rockB = this._mat(this.theme === 'ice' ? 0x8fa9b8 : 0x8b957f, { rough: 1, metal: 0 });
+    const grass = this._mat(this.theme === 'ice' ? 0xdfeef5 : 0x4e8a4a, { rough: 1, metal: 0 });
+    const sand = this._mat(0xe0cfa0, { rough: 1, metal: 0 });
+    const wood = this._mat(0x8a6a42, { rough: 0.95, metal: 0 });
+    const woodDark = this._mat(0x5f4527, { rough: 0.95, metal: 0 });
+    const trunk = this._mat(0x7a5a36, { rough: 1, metal: 0 });
+    const leaf = this._mat(this.theme === 'ice' ? 0x7fb8c9 : 0x2f7a3d, { rough: 1, metal: 0 });
+
+    if (pick === 0) {
+      // turbina eolica: pilone + navicella + rotore a 3 pale
+      const t = new THREE.Group();
+      const H = 22 + Math.random() * 8;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.8, H, 8), metal);
+      pole.position.y = H / 2; pole.castShadow = true; t.add(pole);
+      const nac = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.1, 2.2), metal);
+      nac.position.set(0, H, 0.6); t.add(nac);
+      const rotor = new THREE.Group();
+      rotor.position.set(0, H, -0.6);
+      for (let i = 0; i < 3; i++) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7.5, 0.14), this._mat(0xe8ecef, { rough: 0.5, metal: 0.3 }));
+        b.position.y = 3.4;
+        const holder = new THREE.Group();
+        holder.rotation.z = (i / 3) * Math.PI * 2;
+        holder.add(b);
+        rotor.add(holder);
+      }
+      const hub = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), darkMetal);
+      rotor.add(hub);
+      t.add(rotor);
+      t.userData.update = (tt) => { rotor.rotation.z = tt * 1.1; };
+      put(t, seaY, Math.random() * Math.PI * 2);
+    } else if (pick === 1) {
+      // spira rocciosa che si innalza dall'oceano fino quasi al rail
+      const c = new THREE.Group();
+      const n = 4 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) {
+        const r = new THREE.Mesh(new THREE.DodecahedronGeometry(4 + Math.random() * 5, 0), i % 2 ? rockA : rockB);
+        const y = i * (7 + Math.random() * 3);
+        r.position.set((Math.random() - 0.5) * 5, y, (Math.random() - 0.5) * 5);
+        r.scale.y = 1.3 + Math.random() * 0.8;
+        r.rotation.set(Math.random(), Math.random() * 3, Math.random());
+        r.castShadow = true; r.receiveShadow = true;
+        c.add(r);
+      }
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(5.5, 10, 7), grass);
+      cap.scale.set(1.2, 0.45, 1.2); cap.position.y = n * 8 - 1;
+      c.add(cap);
+      put(c, seaY, Math.random() * Math.PI * 2);
+    } else if (pick === 2) {
+      // ponte di legno che scorre parallelo al rail
+      const b = new THREE.Group();
+      const len = 11 + Math.random() * 5;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, len), wood);
+      deck.position.y = 0; deck.castShadow = true; deck.receiveShadow = true; b.add(deck);
+      // assi
+      for (let i = 0; i < 7; i++) {
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.06, 0.5), woodDark);
+        plank.position.set(0, 0.12, -len / 2 + 1 + i * (len - 2) / 6);
+        b.add(plank);
+      }
+      // parapetti
+      for (const sx of [-1, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, len), woodDark);
+        rail.position.set(sx * 1.15, 1.0, 0); b.add(rail);
+        for (let i = 0; i < 4; i++) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 0.12), woodDark);
+          post.position.set(sx * 1.15, 0.5, -len / 2 + 1 + i * (len - 2) / 3);
+          b.add(post);
+        }
+      }
+      // supporti fino all'acqua
+      for (const sz of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 12, 6), woodDark);
+        leg.position.set(0, -6, sz * len * 0.32); b.add(leg);
+      }
+      const bridgeLat = Math.sign(lat || 1) * (4.2 + Math.random() * 2.2);
+      put(b, railY - 2.6, Math.atan2(f.tan.x, f.tan.z), bridgeLat);
+    } else if (pick === 3) {
+      // isoletta con palma
+      const p = new THREE.Group();
+      const isle = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 7), sand);
+      isle.scale.set(1.4, 0.4, 1.4); isle.position.y = 0.4; p.add(isle);
+      const trunkM = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.3, 5.5, 6), trunk);
+      trunkM.position.set(0, 3, 0); trunkM.rotation.z = 0.12; trunkM.castShadow = true; p.add(trunkM);
+      for (let i = 0; i < 5; i++) {
+        const fr = new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.8, 4), leaf);
+        const a = (i / 5) * Math.PI * 2;
+        fr.position.set(Math.cos(a) * 1.3, 5.6, Math.sin(a) * 1.3);
+        fr.rotation.set(Math.sin(a) * 1.2, 0, -Math.cos(a) * 1.2 + Math.PI);
+        fr.scale.z = 0.35;
+        p.add(fr);
+      }
+      const nut = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), this._mat(0x6a4a22, { rough: 1 }));
+      nut.position.y = 5.3; p.add(nut);
+      put(p, seaY + 0.5, Math.random() * Math.PI * 2);
+    } else {
+      // banchina di carico: casse e barili vicino al rail
+      const d = new THREE.Group();
+      const n = 2 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) {
+        const crate = new THREE.Mesh(
+          new THREE.BoxGeometry(0.9 + Math.random() * 0.5, 0.9 + Math.random() * 0.4, 0.9),
+          i % 2 ? wood : woodDark);
+        crate.position.set((Math.random() - 0.5) * 1.4, 0.5, (Math.random() - 0.5) * 1.4);
+        crate.rotation.y = Math.random();
+        crate.castShadow = true; d.add(crate);
+      }
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.0, 10), woodDark);
+      barrel.position.set(1.2, 0.5, 0.6); d.add(barrel);
+      const dockLat = Math.sign(lat || 1) * (3.4 + Math.random() * 1.6);
+      put(d, railY - 3.2, Math.random() * Math.PI * 2, dockLat);
     }
   }
 
@@ -734,7 +1006,7 @@ export class Scenery {
     x.fillStyle = '#2a2118'; x.font = 'bold 112px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText('COASTER RUSH', 512, 118);
     x.font = 'bold 44px Arial, sans-serif'; x.fillStyle = '#9a3b1f';
-    x.fillText('ALPINE COASTER', 512, 211);
+    x.fillText('RAIL GRIND EXPRESS', 512, 211);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const banner = new THREE.Mesh(new THREE.PlaneGeometry(half * 2 - 0.4, (half * 2 - 0.4) / 4), new THREE.MeshBasicMaterial({ map: tex }));
     banner.position.set(0, H - 2.4, -0.52); banner.rotation.y = Math.PI; g.add(banner);
@@ -771,11 +1043,51 @@ export class Scenery {
         it.update(this.time, dt);
       }
     }
-    // terreno segue il giocatore (quota relativa al binario)
+    // terreno/oceano segue il giocatore (quota relativa al binario)
     const f = this.track.sample(playerS, this.track._out);
-    this.ground.position.x = f.pos.x;
-    this.ground.position.z = f.pos.z;
-    this.ground.position.y = f.pos.y - 30;
+    if (this.ground) {
+      this.ground.position.x = f.pos.x;
+      this.ground.position.z = f.pos.z;
+      this.ground.position.y = f.pos.y - 30;
+    }
+    // oceano: scorrimento del bump map = onde animate
+    if (this.ocean) {
+      this.ocean.position.x = f.pos.x;
+      this.ocean.position.z = f.pos.z;
+      this.ocean.position.y = f.pos.y - 40;
+      if (this.oceanBump) {
+        this.oceanBump.offset.x = this.time * 0.014;
+        this.oceanBump.offset.y = this.time * 0.009;
+      }
+    }
+    // isole lontane seguono il giocatore
+    if (this.islands) {
+      this.islands.position.set(f.pos.x, f.pos.y, f.pos.z);
+    }
+    // nuvole: orbita lenta attorno al giocatore
+    if (this.clouds) {
+      for (const c of this.clouds) {
+        const a = this.time * c.spin + c.phase;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        c.g.position.set(
+          f.pos.x + c.ox * ca - c.oz * sa,
+          f.pos.y + c.oy,
+          f.pos.z + c.ox * sa + c.oz * ca
+        );
+      }
+    }
+    // foschia bassa
+    if (this.mists) {
+      for (const m of this.mists) {
+        const a = this.time * m.spin + m.phase || 0;
+        m.sp.position.set(
+          f.pos.x + m.ox * Math.cos(a) - m.oz * Math.sin(a),
+          f.pos.y + m.oy + Math.sin(this.time * 0.3 + m.ox) * 1.5,
+          f.pos.z + m.ox * Math.sin(a) + m.oz * Math.cos(a)
+        );
+        m.sp.material.opacity = 0.08 + 0.06 * Math.sin(this.time * 0.4 + m.oz);
+      }
+    }
     // il sole (e la sua ombra) seguono il giocatore, ombre nitide vicino a lui
     this.sun.target.position.copy(f.pos).addScaledVector(f.tan, 25);
     this.sun.position.copy(this.sun.target.position).add(this._sunOffset);
