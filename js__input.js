@@ -16,7 +16,7 @@ export class Input {
     const map = {
       ArrowLeft: 'left', KeyA: 'left',
       ArrowRight: 'right', KeyD: 'right',
-      ArrowUp: 'jump', Space: 'jump', KeyW: 'jump',
+      ArrowUp: 'jump', Space: 'jump', KeyW: 'jump', Enter: 'jump', NumpadEnter: 'jump',
     };
     window.addEventListener('keydown', (e) => {
       if (e.repeat) { if (map[e.code] === 'jump') e.preventDefault(); return; }

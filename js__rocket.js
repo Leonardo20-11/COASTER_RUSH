@@ -397,21 +397,22 @@ export class Rocket {
     // ================= SECONDARIA A MOLLA =================
     // vento: più veloce = più aria; salto = colpo di vento
     const wind = 0.25 + sn * 1.1 + (airborne ? 0.8 : 0) + Math.abs(opts.laneVel) * 0.12;
-    // ogni segmento in catena con ritardo crescente
+    // ogni segmento in catena con ritardo crescente (range clamped: niente frullati)
+    const CL = THREE.MathUtils.clamp;
     this.scarfSegs.forEach((seg, i) => {
-      const s = this._spr('scarf' + i, 80 - i * 14, 10 - i);
-      const target = -(0.35 + wind * 0.55) * (0.6 + i * 0.45) - opts.laneVel * 0.08 * (i + 1);
+      const s = this._spr('scarf' + i, 80 - i * 14, 12 - i);
+      const target = CL(-(0.3 + wind * 0.38) * (0.6 + i * 0.4) - opts.laneVel * 0.06 * (i + 1), -1.15, 0.35);
       seg.rotation.x = s.step(target, safeDt);
-      seg.rotation.z = this._spr('scarfZ' + i, 70, 10).step(opts.laneVel * 0.1 * (i + 1), safeDt);
+      seg.rotation.z = this._spr('scarfZ' + i, 70, 12).step(CL(opts.laneVel * 0.08 * (i + 1), -0.5, 0.5), safeDt);
     });
     // tracolle del jetpack: oscillano con la curva e il vento
-    this.strapL.rotation.x = this._spr('strapL', 60, 8).step(-opts.laneVel * 0.25 - wind * 0.1, safeDt);
-    this.strapL.rotation.z = this._spr('strapLz', 60, 8).step(-0.15 - sn * 0.2, safeDt);
-    this.strapR.rotation.x = this._spr('strapR', 60, 8).step(opts.laneVel * 0.25 - wind * 0.1, safeDt);
-    this.strapR.rotation.z = this._spr('strapRz', 60, 8).step(0.15 + sn * 0.2, safeDt);
+    this.strapL.rotation.x = this._spr('strapL', 60, 9).step(CL(-opts.laneVel * 0.22 - wind * 0.08, -0.5, 0.5), safeDt);
+    this.strapL.rotation.z = this._spr('strapLz', 60, 9).step(CL(-0.12 - sn * 0.15, -0.45, 0.45), safeDt);
+    this.strapR.rotation.x = this._spr('strapR', 60, 9).step(CL(opts.laneVel * 0.22 - wind * 0.08, -0.5, 0.5), safeDt);
+    this.strapR.rotation.z = this._spr('strapRz', 60, 9).step(CL(0.12 + sn * 0.15, -0.45, 0.45), safeDt);
     // antennina: lag elastico
-    this.antenna.rotation.x = this._spr('ant', 90, 7).step(-wind * 0.35 - opts.laneVel * 0.15, safeDt);
-    this.antenna.rotation.z = this._spr('antz', 90, 7).step(-opts.laneVel * 0.3, safeDt);
+    this.antenna.rotation.x = this._spr('ant', 90, 9).step(CL(-wind * 0.28 - opts.laneVel * 0.12, -0.55, 0.55), safeDt);
+    this.antenna.rotation.z = this._spr('antz', 90, 9).step(CL(-opts.laneVel * 0.25, -0.5, 0.5), safeDt);
     const tipPulse = 1 + sn * 0.5 + (airborne ? 0.7 : 0) + Math.sin(t * 9) * 0.15;
     this.antennaTip.scale.setScalar(tipPulse);
 
