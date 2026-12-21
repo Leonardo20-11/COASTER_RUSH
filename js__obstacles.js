@@ -385,8 +385,8 @@ export class Obstacles {
       const blade = sm.children.find(c => c.isGroup);
       if (blade) this._lastBlades.push(blade);
     }
-    // cartelli di avviso ai due lati, prima della fila
-    const warnS = s - 15;
+    // cartelli di avviso ai due lati, prima della fila (~28m = tempo di reazione)
+    const warnS = s - 28;
     const fw = this.track.sample(warnS, this.track._out);
     const key = centerType === 'beam' ? 'signduck'
       : (side !== 0 && !centerType) ? 'signlean' : 'signjump';
@@ -524,8 +524,9 @@ export class Obstacles {
       if (t === 'barrier' && player.bottom < 1.1 && player.top > 0.15) return row;
       if (t === 'cargo' && player.bottom < 1.95 && player.top > 0.15) return row;
       if (t === 'beam' && player.top > 1.5 && player.bottom < 2.7) return row;
-      // side hazard: pericolo sul fianco indicato — bisogna sporgersi DALL'ALTRO LATO (o saltare)
-      if (row.side !== 0 && player.leanX * row.side > -0.12
+      // side hazard: la lama e' sul fianco — si muore solo se ci si sporge DENTRO.
+      // In centro o sporgendosi dall'altro lato (o saltando) si passa sempre.
+      if (row.side !== 0 && player.leanX * row.side > 0.02
           && player.bottom < 1.45 && player.top > 0.2) return row;
     }
     // buchi nel rail
@@ -547,7 +548,7 @@ export class Obstacles {
       if (t === 'barrier' && player.bottom < 1.55 && player.top > 0.15) threat = true;
       else if (t === 'cargo' && player.bottom < 2.4 && player.top > 0.15) threat = true;
       else if (t === 'beam' && player.top > 1.0 && player.bottom < 2.7) threat = true;
-      else if (row.side !== 0 && player.leanX * row.side > -0.5
+      else if (row.side !== 0 && player.leanX * row.side > 0.3
                && player.bottom < 1.7 && player.top > 0.1) threat = true;
       if (!threat) continue;
       const d = Math.abs(ds);

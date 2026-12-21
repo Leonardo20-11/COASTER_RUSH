@@ -57,8 +57,9 @@ export class Game {
       else if (a === 'mute') this.ui.cb?.onMuteToggle?.();
     } else if (this.state === 'paused') {
       if (a === 'pause') this.resume();
-    } else if ((this.state === 'attract' || this.state === 'maps' || this.state === 'gameover') && a === 'jump') {
-      // INVIO / SPAZIO / FRECCIA SU dai menu: avvia subito la corsa
+    } else if ((this.state === 'attract' || this.state === 'maps' || this.state === 'gameover') &&
+               (a === 'jump' || a === 'left' || a === 'right' || a === 'duck')) {
+      // QUALSIASI freccia / spazio / invio dai menu: avvia subito la corsa
       this.startRun();
     }
   }
