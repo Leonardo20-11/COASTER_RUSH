@@ -6,7 +6,7 @@
 // (la classe si chiama ancora Rocket per compatibilita' col codice)
 // ============================================================
 import * as THREE from 'three';
-import { makeGlowTexture } from './js__particles.js';
+import { makeGlowTexture } from './js__particles.js?v=2';
 
 // texture di tessuto procedurale (trama/cotone)
 function fabricTexture() {

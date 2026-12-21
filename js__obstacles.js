@@ -4,8 +4,8 @@
 // vagone chiuso (cambia corsia), buco (salta).
 // ============================================================
 import * as THREE from 'three';
-import { LEAN_MAX, OBSTACLE } from './js__config.js';
-import { makeGlowTexture } from './js__particles.js';
+import { LEAN_MAX, OBSTACLE } from './js__config.js?v=2';
+import { makeGlowTexture } from './js__particles.js?v=2';
 
 
 // ------------------------------------------------------------

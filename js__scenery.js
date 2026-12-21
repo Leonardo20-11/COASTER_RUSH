@@ -3,7 +3,7 @@
 // Ogni tema ha i suoi elementi animati, riciclati lungo il percorso.
 // ============================================================
 import * as THREE from 'three';
-import { makeGlowTexture } from './js__particles.js';
+import { makeGlowTexture } from './js__particles.js?v=2';
 
 const VISIBLE_AHEAD = 750;
 const KILL_BEHIND = 80;

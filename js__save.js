@@ -2,8 +2,8 @@
 // Salvataggi persistenti: monete, sblocchi, record, mute
 // Usa CrazyGames Data API se disponibile, altrimenti localStorage
 // ============================================================
-import { MAPS } from './js__config.js';
-import * as sdk from './js__sdk.js';
+import { MAPS } from './js__config.js?v=2';
+import * as sdk from './js__sdk.js?v=2';
 
 const KEY = 'coaster_rush_save_v1';
 

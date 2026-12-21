@@ -2,12 +2,12 @@
 // COASTER RUSH - bootstrap
 // Caricamento, SDK, salvataggi, game loop
 // ============================================================
-import * as sdk from './js__sdk.js';
-import * as save from './js__save.js';
-import * as audio from './js__audio.js';
-import { Input } from './js__input.js';
-import { UI } from './js__ui.js?v=3';
-import { Game } from './js__game.js?v=4';
+import * as sdk from './js__sdk.js?v=3';
+import * as save from './js__save.js?v=3';
+import * as audio from './js__audio.js?v=3';
+import { Input } from './js__input.js?v=3';
+import { UI } from './js__ui.js?v=4';
+import { Game } from './js__game.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 

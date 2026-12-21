@@ -5,16 +5,16 @@
 import * as THREE from 'three';
 
 import { MAPS, getMap, LEAN_MAX, START_SPEED, MAX_SPEED, SPEED_RAMP,
-         GRAVITY, JUMP_VELOCITY, SCORE_PER_METER, COIN_SCORE } from './js__config.js';
-import { Track } from './js__track.js';
-import { Scenery } from './js__scenery.js';
-import { Rocket } from './js__rocket.js';
-import { Obstacles } from './js__obstacles.js';
-import { ParticleSystem } from './js__particles.js';
-import * as audio from './js__audio.js';
-import * as sfx from './js__audio.js';
-import * as sdk from './js__sdk.js';
-import * as save from './js__save.js';
+         GRAVITY, JUMP_VELOCITY, SCORE_PER_METER, COIN_SCORE } from './js__config.js?v=2';
+import { Track } from './js__track.js?v=2';
+import { Scenery } from './js__scenery.js?v=2';
+import { Rocket } from './js__rocket.js?v=2';
+import { Obstacles } from './js__obstacles.js?v=2';
+import { ParticleSystem } from './js__particles.js?v=2';
+import * as audio from './js__audio.js?v=2';
+import * as sfx from './js__audio.js?v=2';
+import * as sdk from './js__sdk.js?v=2';
+import * as save from './js__save.js?v=2';
 
 const AD_INTERVAL = 75;         // secondi tra midgame ad
 const AD_FIRST = 45;

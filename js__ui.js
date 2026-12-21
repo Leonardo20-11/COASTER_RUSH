@@ -2,9 +2,9 @@
 // UI: schermate DOM, HUD, selezione mappe, animazioni.
 // Tutto il layout è in index.html + style.css; qui solo logica.
 // ============================================================
-import { MAPS } from './js__config.js';
-import { sfx } from './js__audio.js';
-import * as save from './js__save.js';
+import { MAPS } from './js__config.js?v=2';
+import { sfx } from './js__audio.js?v=2';
+import * as save from './js__save.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 
