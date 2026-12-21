@@ -1,9 +1,7 @@
 {
-  "name": "coaster-rush",
-  "version": "1.0.0",
-  "description": "COASTER RUSH - endless runner su montagne russe, HTML5 per CrazyGames",
+  "name": "coaster-rush-rail-ride",
+  "version": "2.0.0",
+  "description": "COASTER RUSH - 3D single-rail riding game",
   "type": "module",
-  "scripts": {
-    "serve": "python -m http.server 8080"
-  }
+  "scripts": { "serve": "python -m http.server 8080" }
 }

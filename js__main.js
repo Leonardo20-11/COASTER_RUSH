@@ -6,8 +6,8 @@ import * as sdk from './js__sdk.js';
 import * as save from './js__save.js';
 import * as audio from './js__audio.js';
 import { Input } from './js__input.js';
-import { UI } from './js__ui.js?v=2';
-import { Game } from './js__game.js?v=3';
+import { UI } from './js__ui.js?v=3';
+import { Game } from './js__game.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 
@@ -54,10 +54,10 @@ async function boot() {
     onUnlock: (i, card) => {
       if (save.unlockMap(i)) {
         ui.playUnlockAnim(card);
-        ui.toast('Mappa sbloccata!');
+        ui.toast('Track unlocked!');
         audio.sfx.unlock();
       } else {
-        ui.toast('Monete insufficienti');
+        ui.toast('Not enough coins');
       }
     },
     onDoubleCoins: () => game.doubleCoins(),
@@ -100,7 +100,7 @@ async function boot() {
   // fine caricamento
   clearInterval(tick);
   bar.style.width = '100%';
-  status.textContent = 'PRONTO!';
+  status.textContent = 'READY!';
   setTimeout(() => {
     $('screen-loading').classList.add('done');
     ui.show('home');

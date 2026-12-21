@@ -28,7 +28,10 @@ export class Rocket {
       color: m.rocketAccent, roughness: 0.5, metalness: 0.1,
       emissive: m.rocketAccent, emissiveIntensity: 0.18,
     });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2b3550, roughness: 0.8 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x26323a, roughness: 0.82 });
+    const suitTrim = new THREE.MeshStandardMaterial({ color: 0x9ba9a6, metalness: 0.35, roughness: 0.42 });
+    const visorMat = new THREE.MeshPhysicalMaterial({ color: 0x183744, metalness: 0.72, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.08 });
+    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x20272a, roughness: 0.72 });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xf0b98d, roughness: 0.85 });
     const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1d1d24, roughness: 0.7 });
     const hairMat = new THREE.MeshStandardMaterial({ color: 0x4a2c1a, roughness: 0.9 });
@@ -46,13 +49,34 @@ export class Rocket {
     this.legL = new THREE.Group(); this.legR = new THREE.Group();
     for (const [leg, sx] of [[this.legL, -0.22], [this.legR, 0.22]]) {
       leg.position.set(sx, 1.15, 0);
-      box(0.32, 1.0, 0.34, pantsMat, 0, -0.5, 0, leg);
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.55, 5, 12), pantsMat);
+      thigh.position.set(0, -0.48, 0); thigh.castShadow = true; leg.add(thigh);
+      const knee = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), suitTrim);
+      knee.position.set(0, -0.78, 0.04); leg.add(knee);
       box(0.34, 0.22, 0.5, shoeMat, 0, -1.0, 0.08, leg);
       this.body.add(leg);
     }
 
+    // Magnetic rail board: the rider now grinds directly above the coaster rail.
+    const boardMat = new THREE.MeshStandardMaterial({ color: 0x142a35, metalness: 0.82, roughness: 0.22, emissive: 0x00bfe8, emissiveIntensity: 0.65 });
+    const boardEdgeMat = new THREE.MeshStandardMaterial({ color: 0x45e8ff, metalness: 0.55, roughness: 0.2, emissive: 0x00bfe8, emissiveIntensity: 1.35 });
+    this.railBoard = new THREE.Group();
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.12, 1.55), boardMat);
+    deck.position.set(0, 0.12, 0.02); deck.castShadow = true; this.railBoard.add(deck);
+    for (const sx of [-0.34, 0.34]) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.035, 1.38), boardEdgeMat);
+      strip.position.set(sx, 0.19, 0.02); this.railBoard.add(strip);
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.12, 12), boardEdgeMat);
+      wheel.rotation.z = Math.PI / 2; wheel.position.set(sx, 0.02, 0.42); this.railBoard.add(wheel);
+      const wheel2 = wheel.clone(); wheel2.position.z = -0.42; this.railBoard.add(wheel2);
+    }
+    this.group.add(this.railBoard);
+
     // busto + zaino
-    box(0.86, 1.0, 0.48, shirtMat, 0, 1.65, 0, this.body);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.37, 0.48, 7, 18), shirtMat);
+    torso.position.set(0, 1.66, 0); torso.castShadow = true; this.body.add(torso);
+    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.34, 0.075), suitTrim);
+    chestPlate.position.set(0, 1.78, 0.37); chestPlate.castShadow = true; this.body.add(chestPlate);
     box(0.88, 0.16, 0.5, accentMat, 0, 1.2, 0, this.body);       // cintura
     box(0.62, 0.8, 0.28, accentMat, 0, 1.7, -0.36, this.body);   // zaino
 
@@ -60,21 +84,27 @@ export class Rocket {
     this.armL = new THREE.Group(); this.armR = new THREE.Group();
     for (const [arm, sx] of [[this.armL, -0.58], [this.armR, 0.58]]) {
       arm.position.set(sx, 2.0, 0);
-      box(0.24, 0.5, 0.26, shirtMat, 0, -0.25, 0, arm);
-      box(0.22, 0.45, 0.24, skinMat, 0, -0.72, 0, arm);
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.36, 5, 12), shirtMat);
+      upper.position.y = -0.25; upper.castShadow = true; arm.add(upper);
+      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.34, 5, 12), suitTrim);
+      forearm.position.y = -0.67; forearm.castShadow = true; arm.add(forearm);
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 10), gloveMat);
+      glove.position.set(0, -0.91, 0.02); arm.add(glove);
       this.body.add(arm);
     }
 
     // testa, capelli, casco, occhi
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12), skinMat);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 32, 24), skinMat);
     head.position.y = 2.5; head.castShadow = true;
     this.body.add(head);
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.36, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
     hair.position.set(0, 2.52, -0.03);
     this.body.add(hair);
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), accentMat);
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.4, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.5), accentMat);
     helmet.position.set(0, 2.58, -0.02);
     this.body.add(helmet);
+    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.285, 28, 18, -Math.PI * 0.42, Math.PI * 0.84, 0.24, 0.56), visorMat);
+    visor.position.set(0, 2.51, 0.205); visor.castShadow = true; this.body.add(visor);
     for (const sx of [-0.12, 0.12]) {
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), eyeMat);
       eye.position.set(sx, 2.5, 0.31);
@@ -118,13 +148,14 @@ export class Rocket {
   // opts: {laneX, jumpY, duck, speedNorm, t}
   update(frame, opts, dt) {
     const g = this.group;
-    g.position.copy(frame.pos);
-    g.position.y += opts.jumpY;
-
-    // orientamento: +Z avanti lungo il binario, +Y verso l'alto del binario
+    // Position is evaluated in the rail's own moving frame. This prevents
+    // sideways movement and jumps from drifting away on banked/curved sections.
     const zAxis = frame.tan.clone().normalize();
     const xAxis = new THREE.Vector3().crossVectors(frame.up, zAxis).normalize();
     const yAxis = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
+    g.position.copy(frame.pos)
+      .addScaledVector(xAxis, opts.laneX || 0)
+      .addScaledVector(yAxis, opts.jumpY || 0);
     g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis));
 
     // roll per curva
@@ -132,26 +163,26 @@ export class Rocket {
 
     // rollio laterale in cambio corsia + beccheggio in salto
     const targetRoll = -opts.laneVel * 0.35;
-    this.body.rotation.z += (targetRoll - this.body.rotation.z) * Math.min(1, dt * 10);
-    const targetPitch = opts.duck ? 0.28 : (opts.jumpY > 0.1 ? -opts.vy * 0.02 : 0);
-    this.body.rotation.x += (THREE.MathUtils.clamp(targetPitch, -0.3, 0.4) - this.body.rotation.x) * Math.min(1, dt * 8);
+    this.body.rotation.z += (targetRoll - this.body.rotation.z) * (1 - Math.exp(-10 * Math.min(dt, 0.05)));
+    const targetPitch = opts.duck ? 0.42 : (opts.jumpY > 0.1 ? -opts.vy * 0.02 : 0.12);
+    this.body.rotation.x += (THREE.MathUtils.clamp(targetPitch, -0.3, 0.4) - this.body.rotation.x) * (1 - Math.exp(-8 * Math.min(dt, 0.05)));
     // abbassamento: scala Y del body
-    const targetSquash = opts.duck ? 0.62 : 1.0;
-    this.body.scale.y += (targetSquash - this.body.scale.y) * Math.min(1, dt * 12);
+    const targetSquash = opts.duck ? 0.58 : 0.92;
+    this.body.scale.y += (targetSquash - this.body.scale.y) * (1 - Math.exp(-12 * Math.min(dt, 0.05)));
 
-    // corsa: gambe e braccia in opposizione; in salto pose raccolta
+    // Rail-grind stance: bent knees and arms out for balance, like a coaster rider.
     const airborne = opts.jumpY > 0.1;
     const ph = opts.t * (9 + opts.speedNorm * 7);
-    const sw = airborne ? 0 : Math.sin(ph) * 0.9;
-    const k = Math.min(1, dt * 18);
-    const tuck = airborne ? 0.7 : 0;
-    this.legL.rotation.x += ((airborne ? -0.9 : sw) - this.legL.rotation.x) * k;
-    this.legR.rotation.x += ((airborne ? 0.3 : -sw) - this.legR.rotation.x) * k;
-    this.armL.rotation.x += ((airborne ? -2.6 : -sw * 0.9) - this.armL.rotation.x) * k;
-    this.armR.rotation.x += ((airborne ? -2.6 : sw * 0.9) - this.armR.rotation.x) * k;
-    this.armL.rotation.z += ((airborne ? -0.6 : -0.08) - this.armL.rotation.z) * k;
-    this.armR.rotation.z += ((airborne ? 0.6 : 0.08) - this.armR.rotation.z) * k;
-    this.scarf.rotation.x = -0.25 - opts.speedNorm * 0.35 + Math.sin(opts.t * 22) * 0.12 + tuck * 0.1;
+    const k = 1 - Math.exp(-18 * Math.min(dt, 0.05));
+    const balance = THREE.MathUtils.clamp(opts.laneVel * 0.055, -0.32, 0.32);
+    this.legL.rotation.x += ((airborne ? -1.05 : -0.62 + Math.sin(ph) * 0.07) - this.legL.rotation.x) * k;
+    this.legR.rotation.x += ((airborne ? -0.82 : -0.48 - Math.sin(ph) * 0.07) - this.legR.rotation.x) * k;
+    this.armL.rotation.x += ((airborne ? -2.35 : -0.18) - this.armL.rotation.x) * k;
+    this.armR.rotation.x += ((airborne ? -2.35 : -0.18) - this.armR.rotation.x) * k;
+    this.armL.rotation.z += ((airborne ? -0.55 : -1.08 - balance) - this.armL.rotation.z) * k;
+    this.armR.rotation.z += ((airborne ? 0.55 : 1.08 - balance) - this.armR.rotation.z) * k;
+    this.railBoard.rotation.z += ((-balance * 0.45) - this.railBoard.rotation.z) * k;
+    this.scarf.rotation.x = -0.25 - opts.speedNorm * 0.35 + Math.sin(opts.t * 22) * 0.12 + (opts.duck ? 0.1 : 0);
     this.scarf.scale.z = 0.8 + opts.speedNorm * 0.9;
     this.body.position.y = airborne ? 0 : Math.abs(Math.sin(ph)) * 0.08;
     this.light.intensity = 0.7 + opts.speedNorm * 0.8;

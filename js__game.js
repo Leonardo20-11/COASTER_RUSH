@@ -281,10 +281,10 @@ export class Game {
     if (ok) {
       const bonus = this.coinsRun;
       save.addCoins(bonus);
-      this.ui.toast(`+${bonus} monete! Grazie per la pubblicità`);
+      this.ui.toast(`+${bonus} coins! Thanks for watching`);
       sfx.sfx.coin();
     } else {
-      this.ui.toast('Pubblicità non completata');
+      this.ui.toast('Ad was not completed');
     }
   }
 
@@ -358,8 +358,12 @@ export class Game {
     // corsia: interpolazione fluida
     const targetX = this.laneIdx * LANE_WIDTH;
     const prevX = this.laneX;
-    this.laneX += (targetX - this.laneX) * Math.min(1, dt * 11);
-    this.laneVel = (this.laneX - prevX) / Math.max(dt, 0.001);
+    // Exponential damping is stable at both high and low frame rates.
+    const laneAlpha = 1 - Math.exp(-12 * Math.min(dt, 0.05));
+    this.laneX += (targetX - this.laneX) * laneAlpha;
+    this.laneVel = THREE.MathUtils.clamp(
+      (this.laneX - prevX) / Math.max(dt, 1 / 240), -8, 8
+    );
 
     // salto
     if (this.jumpY > 0 || this.vy > 0) {

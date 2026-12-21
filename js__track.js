@@ -230,90 +230,63 @@ export class Track {
     };
     const rect = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
-    const RAIL_X = TRACK_HALF_WIDTH - 0.25;      // rotaie di corsa
-    const HAND_X = TRACK_HALF_WIDTH + 0.22;      // corrimano
-    const profiles = [
-      // [poly, builder, colore]
-      [circle(-RAIL_X, 0.14, 0.13), metal, steel],
-      [circle(RAIL_X, 0.14, 0.13), metal, steel],
-      [circle(-HAND_X, 1.0, 0.065, 6), metal, hand],
-      [circle(HAND_X, 1.0, 0.065, 6), metal, hand],
-      [circle(-HAND_X, 0.5, 0.045, 6), metal, hand],
-      [circle(HAND_X, 0.5, 0.045, 6), metal, hand],
-      [rect(-3.0, -2.6, -0.62, -0.16), wood, dark],
-      [rect(-0.2, 0.2, -0.62, -0.16), wood, dark],
-      [rect(2.6, 3.0, -0.62, -0.16), wood, dark],
-      [rect(-0.8, 0.8, -1.05, -0.62), wood, strut],
-    ];
+    // One continuous magnetic grind rail: a single broad steel spine with cyan edge strips.
+    // The rider can balance and shift laterally across this one rail corridor.
+    const RAIL_HALF = 1.65;
+    const railBody = rect(-RAIL_HALF, RAIL_HALF, -0.02, 0.28);
+    const railTop = rect(-RAIL_HALF + 0.08, RAIL_HALF - 0.08, 0.265, 0.30);
+    const glowL = rect(-RAIL_HALF + 0.04, -RAIL_HALF + 0.12, 0.29, 0.34);
+    const glowR = rect(RAIL_HALF - 0.12, RAIL_HALF - 0.04, 0.29, 0.34);
+    const railDark = new THREE.Color(0x26343a);
+    const railSteel = new THREE.Color(0x87979d);
+    const railGlow = new THREE.Color(m.railColor);
     for (let i = 0; i < st.length - 1; i++) {
-      const sMid = s0 + (i + 0.5) * STEP;
-      if (this.isGapFn(sMid)) continue;
-      for (const [poly, gb, col] of profiles) {
-        gb.extrude(sect(st[i], poly), sect(st[i + 1], poly), col);
-      }
+      const a = st[i], b = st[i + 1];
+      metal.extrude(sect(a, railBody), sect(b, railBody), railDark);
+      metal.extrude(sect(a, railTop), sect(b, railTop), railSteel);
+      metal.extrude(sect(a, glowL), sect(b, glowL), railGlow);
+      metal.extrude(sect(a, glowR), sect(b, glowR), railGlow);
     }
 
-    // ---- assi del piano (con fessure) + dettagli ----
-    const PL = 0.9, PW = 0.76;
-    const deckPoly = rect(-TRACK_HALF_WIDTH - 0.3, TRACK_HALF_WIDTH + 0.3, -0.17, -0.02);
-    const postPoly = [[-0.05, -0.05], [0.05, -0.05], [0.05, 0.05], [-0.05, 0.05]];
-    const count = Math.floor(CHUNK_LEN / PL);
-    for (let k = 0; k < count; k++) {
-      const sA = s0 + k * PL;
-      if (this.isGapFn(sA + PW / 2)) continue;
-      const a = stationAt(sA), b = stationAt(sA + PW);
-      const h = hash(sA);
-      const c = woodBase.clone().multiplyScalar(0.82 + h * 0.36);
-      c.offsetHSL((hash(sA + 9) - 0.5) * 0.015, 0, 0);
-      wood.extrude(sect(a, deckPoly), sect(b, deckPoly), c);
-      // montanti del corrimano ogni 3 assi
+    // Short cross-ties underneath the single rail, like a suspended industrial coaster.
+    const TIE = rect(-2.25, 2.25, -0.34, -0.12);
+    const tieMat = new THREE.Color(m.theme === 'alpine' ? 0x594b3d : m.tieColor);
+    for (let k = 0; k < Math.floor(CHUNK_LEN / 2.2); k++) {
+      const ss = s0 + k * 2.2;
+      if (this.isGapFn(ss)) continue;
+      const a = stationAt(ss), b = stationAt(ss + 0.72);
+      wood.extrude(sect(a, TIE), sect(b, TIE), tieMat);
       if (k % 3 === 0) {
-        const mid = stationAt(sA + PW / 2);
-        for (const sx of [-1, 1]) {
-          const p0 = mid.p.clone().addScaledVector(mid.r, sx * HAND_X).addScaledVector(mid.u, -0.1);
-          const p1 = mid.p.clone().addScaledVector(mid.r, sx * HAND_X).addScaledVector(mid.u, 1.0);
-          metal.beam(p0, p1, postPoly, hand);
-          // staffa verso la rotaia di corsa
-          const p2 = mid.p.clone().addScaledVector(mid.r, sx * RAIL_X).addScaledVector(mid.u, 0.0);
-          const p3 = mid.p.clone().addScaledVector(mid.r, sx * RAIL_X).addScaledVector(mid.u, -0.2);
-          metal.beam(p2, p3, postPoly, steel);
-        }
-      }
-      // tratteggio corsie
-      if (k % 3 === 1) {
-        const dash = rect(-0.045, 0.045, -0.025, 0.004);
-        const a2 = stationAt(sA), b2 = stationAt(sA + 1.5);
-        for (const lx of [-LANE_WIDTH / 2, LANE_WIDTH / 2]) {
-          const pa = sect(a2, dash.map(([x, y]) => [x + lx, y]));
-          const pb = sect(b2, dash.map(([x, y]) => [x + lx, y]));
-          wood.extrude(pa, pb, new THREE.Color(0xe8dfc8).multiplyScalar(0.8), true);
-        }
+        const pad = rect(-0.18, 0.18, -0.48, -0.30);
+        metal.extrude(sect(a, pad), sect(b, pad), strut);
       }
     }
 
-    // ---- tralicci di sostegno ----
-    const SUP = 12.5, DEPTH = 52, SPLAY = 8;
-    const legPoly = [[-0.17, -0.17], [0.17, -0.17], [0.17, 0.17], [-0.17, 0.17]];
-    const braceH = [[-0.08, -0.08], [0.08, -0.08], [0.08, 0.08], [-0.08, 0.08]];
-    const capPoly = rect(-0.28, 0.28, -0.2, 0.2);
+    // ---- suspended single-spine support towers ----
+    const SUP = 18, DEPTH = 42;
+    const legPoly = [[-0.18, -0.18], [0.18, -0.18], [0.18, 0.18], [-0.18, 0.18]];
+    const bracePoly = [[-0.09, -0.09], [0.09, -0.09], [0.09, 0.09], [-0.09, 0.09]];
+    const capPoly = rect(-2.0, 2.0, -0.18, 0.18);
     for (let j = 0; j < Math.floor(CHUNK_LEN / SUP); j++) {
-      const sS = s0 + j * SUP + 3;
-      if (this.isGapFn(sS)) continue;
-      const S = stationAt(sS);
-      const top = (sx) => S.p.clone().addScaledVector(S.r, sx * 3.0).addScaledVector(S.u, -1.1);
-      const bottom = (sx) => { const p = top(sx).addScaledVector(S.r, sx * SPLAY); p.y -= DEPTH; return p; };
-      const at = (sx, d) => top(sx).lerp(bottom(sx), d / DEPTH);
-      for (const sx of [-1, 1]) metal.beam(top(sx), bottom(sx), legPoly, strut);
-      // trave di coronamento
-      metal.beam(S.p.clone().addScaledVector(S.r, -4.3).addScaledVector(S.u, -1.2),
-                 S.p.clone().addScaledVector(S.r, 4.3).addScaledVector(S.u, -1.2), capPoly, dark);
-      const levels = [0, 7, 15, 25, 37, 50];
-      for (let L = 1; L < levels.length; L++) {
-        const d0 = levels[L - 1], d1 = levels[L];
-        metal.beam(at(-1, d1), at(1, d1), braceH, strut);
-        metal.beam(at(-1, d0), at(1, d1), braceH, strut);
-        metal.beam(at(1, d0), at(-1, d1), braceH, strut);
-      }
+      const ss = s0 + j * SUP + 4;
+      if (this.isGapFn(ss)) continue;
+      const S = stationAt(ss);
+      const top = S.p.clone().addScaledVector(S.u, -0.12);
+      const bottom = top.clone(); bottom.y -= DEPTH;
+      const leftTop = top.clone().addScaledVector(S.r, -1.9);
+      const rightTop = top.clone().addScaledVector(S.r, 1.9);
+      const leftBottom = bottom.clone().addScaledVector(S.r, -3.1);
+      const rightBottom = bottom.clone().addScaledVector(S.r, 3.1);
+      metal.beam(leftTop, leftBottom, legPoly, strut);
+      metal.beam(rightTop, rightBottom, legPoly, strut);
+      metal.beam(leftTop, rightTop, capPoly, dark);
+      metal.beam(leftBottom, rightBottom, bracePoly, strut);
+      metal.beam(leftTop, rightBottom, bracePoly, strut);
+      metal.beam(rightTop, leftBottom, bracePoly, strut);
+      // A hanging central clamp visually connects the tower to the rail.
+      const clampA = S.p.clone().addScaledVector(S.u, -0.2);
+      const clampB = S.p.clone().addScaledVector(S.u, -1.2);
+      metal.beam(clampA, clampB, legPoly, hand);
     }
 
     const group = new THREE.Group();
