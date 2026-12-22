@@ -7,11 +7,41 @@ import * as save from './js__save.js?v=5';
 import * as audio from './js__audio.js?v=5';
 import { Input } from './js__input.js?v=5';
 import { UI } from './js__ui.js?v=7';
-import { Game } from './js__game.js?v=25';
+import { Game } from './js__game.js?v=26';
 
 const $ = (id) => document.getElementById(id);
 
+// failsafe: se il boot si blocca (asset lenti, SDK hang, errore modulo),
+// la schermata di caricamento non resta MAI appesa per sempre
+const LOAD_FAILSAFE_MS = 15000;
+setTimeout(() => {
+  const l = $('screen-loading');
+  if (l && l.classList.contains('active') && !l.classList.contains('done')) {
+    if (window.__game) {
+      // gioco inizializzato ma UI bloccata: forza home
+      try { l.classList.add('done'); window.__game.ui?.show?.('home'); } catch (e) {}
+    } else {
+      // moduli non caricati (es. fetch fallito): mostra errore utils
+      l.classList.add('done');
+      const st = $('load-status');
+      if (st) st.textContent = 'LOAD FAILED - CHECK CONNECTION & RELOAD';
+    }
+  }
+}, LOAD_FAILSAFE_MS);
+
 async function boot() {
+  try {
+    await _bootInner();
+  } catch (err) {
+    console.error('[boot] fatal:', err);
+    const l = $('screen-loading');
+    if (l) l.classList.add('done');
+    const st = $('load-status');
+    if (st) st.textContent = 'LOAD FAILED - CHECK CONNECTION & RELOAD';
+  }
+}
+
+async function _bootInner() {
   sdk.loadingStart();
 
   // barre di progresso finta durante il caricamento
@@ -116,3 +146,7 @@ if (document.readyState === 'loading') {
 } else {
   boot();
 }
+// sicuro contro promesse rifiutate non gestite
+window.addEventListener('unhandledrejection', (e) => {
+  console.warn('[unhandledrejection]', e.reason);
+});

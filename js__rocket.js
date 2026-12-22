@@ -89,11 +89,22 @@ export class Rocket {
   _initSoldier() {
     if (_soldierGltf) { this._attachSoldier(_soldierGltf); return; }
     if (_soldierLoading) return; // un'altra istanza e' gia' in caricamento
-    _soldierLoading = new GLTFLoader().load('Soldier.glb', (g) => {
-      _soldierGltf = g;
-      _soldierLoading = null;
-      this._attachSoldier(g);
-    }, undefined, () => { _soldierLoading = null; });
+    try {
+      // failsafe: se Soldier.glb non arriva in 4s (rete lenta/404), si gioca
+      // comunque col modello procedurale — niente caricamento infinito
+      _soldierLoading = new GLTFLoader().load('Soldier.glb', (g) => {
+        clearTimeout(this._soldierTO);
+        _soldierGltf = g;
+        _soldierLoading = null;
+        this._attachSoldier(g);
+      }, undefined, () => {
+        clearTimeout(this._soldierTO);
+        _soldierLoading = null;
+      });
+      this._soldierTO = setTimeout(() => {
+        if (_soldierLoading) { _soldierLoading = null; }
+      }, 4000);
+    } catch (e) { _soldierLoading = null; }
   }
 
   _attachSoldier(g) {

@@ -8,7 +8,7 @@ import { MAPS, getMap, LEAN_MAX, START_SPEED, MAX_SPEED, SPEED_RAMP,
          GRAVITY, JUMP_VELOCITY } from './js__config.js?v=5';
 import { Track } from './js__track.js?v=10';
 import { Scenery } from './js__scenery.js?v=11';
-import { Rocket } from './js__rocket.js?v=12';
+import { Rocket } from './js__rocket.js?v=13';
 import { Obstacles } from './js__obstacles.js?v=10';
 import { ParticleSystem } from './js__particles.js?v=5';
 import * as audio from './js__audio.js?v=5';
@@ -75,7 +75,7 @@ export class Game {
   // ---------------- inizializzazione ----------------
   async init() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.info.autoReset = true;
@@ -111,6 +111,8 @@ export class Game {
     // SMAA: bordi netti senza MSAA
     this.smaaPass = new SMAAPass(w, h);
     this.composer.addPass(this.smaaPass);
+    // render a 1.0x (non DPR): il post-processing e' il collo di bottiglia,
+    // mezza risoluzione su mobile = 60fps garantiti
     this.composer.setPixelRatio(1.0); // SSAO+bloom full-res: 1.0 pixel per pixel = 60fps
     this.composer.setSize(w, h);
   }
