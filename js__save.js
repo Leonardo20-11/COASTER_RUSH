@@ -1,16 +1,15 @@
 // ============================================================
-// Salvataggi persistenti: monete, sblocchi, record, mute
+// Salvataggi persistenti: sblocchi, record, mute
+// Modalita' puramente basata sul record: nessuna moneta.
 // Usa CrazyGames Data API se disponibile, altrimenti localStorage
 // ============================================================
-import { MAPS } from './js__config.js?v=2';
-import * as sdk from './js__sdk.js?v=2';
+import * as sdk from './js__sdk.js?v=4';
 
 const KEY = 'coaster_rush_save_v1';
 
 function defaults() {
   return {
-    coins: 0,                       // monete totali in banca
-    unlocked: [true, false, false, false],
+    unlocked: [true, true, true, true],
     best: [0, 0, 0, 0],             // record per mappa (indice = mappa)
     muted: false,
     musicOn: true,
@@ -44,21 +43,9 @@ function persist() {
 }
 
 export function getSave() { return data || defaults(); }
-export function isUnlocked(i) { return getSave().unlocked[i]; }
+export function isUnlocked(i) { return true; } // modalita' record: tutte le track aperte
 export function getBest(i) { return getSave().best[i]; }
 export function setBest(i, v) { const s = getSave(); if (v > s.best[i]) { s.best[i] = v; persist(); } }
-export function addCoins(n) { const s = getSave(); s.coins += n; persist(); return s.coins; }
-export function canAfford(cost) { return getSave().coins >= cost; }
-
-export function unlockMap(i) {
-  const s = getSave();
-  const cost = MAPS[i].cost;
-  if (s.unlocked[i] || s.coins < cost) return false;
-  s.coins -= cost;
-  s.unlocked[i] = true;
-  persist();
-  return true;
-}
 
 export function setMuted(m) { const s = getSave(); s.muted = m; persist(); }
 export function setMusicOn(m) { const s = getSave(); s.musicOn = m; persist(); }

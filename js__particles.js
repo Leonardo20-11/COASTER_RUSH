@@ -111,7 +111,7 @@ export class ParticleSystem {
         color, 1.4 + Math.random(), 1.1 + Math.random() * 0.6, 5, 1.2);
     }
     // flash centrale
-    this.spawn(x, y, z, 0, 0, 0, 0xffffff, 14, 0.25, 0, 0);
+    this.spawn(x, y, z, 0, 0, 0, 0xffffff, 4, 0.25, 0, 0);
   }
 
   update(dt) {

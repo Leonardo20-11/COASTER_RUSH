@@ -9,7 +9,6 @@ let humOsc = null, humOsc2 = null, humFilter = null;
 let musicTimer = null, nextNoteTime = 0, step = 0;
 let currentTheme = null;
 let muted = false, musicOn = true;
-let coinCombo = 0, coinComboTimer = null;
 // ambient + grind
 let ambGain = null, grindGain = null, grindFilter = null, grindOsc = null;
 let noiseBuf = null;
@@ -301,13 +300,6 @@ export const sfx = {
     o.start(t); o.stop(t + 0.75);
     whooshNoise(0.6, 300, 2400, 0.2);
     tone(65, t, 0.5, 'sine', 0.4, sfxGain);
-  },
-  coin()    {
-    coinCombo = Math.min(coinCombo + 1, 12);
-    const base = 660 * Math.pow(1.059, coinCombo % 8);
-    blip(base, base * 1.5, 0.12, 'sine', 0.22);
-    clearTimeout(coinComboTimer);
-    coinComboTimer = setTimeout(() => { coinCombo = 0; }, 1200);
   },
   crash() {
     if (!ctx || muted) return;

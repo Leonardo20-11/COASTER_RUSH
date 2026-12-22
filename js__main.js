@@ -2,12 +2,12 @@
 // COASTER RUSH - bootstrap
 // Caricamento, SDK, salvataggi, game loop
 // ============================================================
-import * as sdk from './js__sdk.js?v=3';
-import * as save from './js__save.js?v=3';
-import * as audio from './js__audio.js?v=3';
-import { Input } from './js__input.js?v=3';
-import { UI } from './js__ui.js?v=4';
-import { Game } from './js__game.js?v=5';
+import * as sdk from './js__sdk.js?v=4';
+import * as save from './js__save.js?v=5';
+import * as audio from './js__audio.js?v=5';
+import { Input } from './js__input.js?v=5';
+import { UI } from './js__ui.js?v=7';
+import { Game } from './js__game.js?v=25';
 
 const $ = (id) => document.getElementById(id);
 
@@ -51,16 +51,6 @@ async function boot() {
     onHome: () => game.toHome(),
     onRetry: () => game.startRun(),
     onResume: () => game.resume(),
-    onUnlock: (i, card) => {
-      if (save.unlockMap(i)) {
-        ui.playUnlockAnim(card);
-        ui.toast('Track unlocked!');
-        audio.sfx.unlock();
-      } else {
-        ui.toast('Not enough coins');
-      }
-    },
-    onDoubleCoins: () => game.doubleCoins(),
     onMuteToggle: () => {
       const m = !save.getSave().muted;
       save.setMuted(m);

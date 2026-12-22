@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css__style.css">
+<link rel="stylesheet" href="css__style.css?v=2">
 <script type="importmap">
 {
   "imports": {
@@ -34,19 +34,34 @@
   <div class="home-content">
     <div class="logo-wrap">
       <h1 class="logo">COASTER<span class="logo-rush">RUSH</span></h1>
-      <div class="logo-sub">RAIL-GRIND EXTREME RIDE</div>
+      <div class="logo-sub">EXTREME RAIL GRINDING</div>
     </div>
     <div class="home-panel">
       <div class="home-best"><span class="lbl">BEST SCORE</span><span id="home-best">—</span></div>
       <button id="btn-play" class="btn btn-primary">▶ PLAY</button>
       <div class="home-row">
         <button id="btn-maps" class="btn btn-ghost">🗺 TRACKS</button>
-        <div class="coin-counter"><span class="coin-dot"></span><span id="home-coins">0</span></div>
         <button id="btn-mute" class="btn btn-icon" title="Audio">🔊</button>
       </div>
       <div id="home-map-name" class="home-map"></div>
+      <button id="btn-legend" class="btn btn-ghost btn-small">🎮 CONTROLS / LEGEND</button>
     </div>
-    <div class="home-hint">PC CONTROLS: ◀ ▶ LEAN / DODGE · ↑ / SPACE JUMP · ↓ DUCK</div>
+  </div>
+</div>
+
+<!-- ============ MODALLE LEGENDA COMANDI ============ -->
+<div id="modal-legend" class="modal-backdrop">
+  <div class="modal-card">
+    <h3 class="modal-title">CONTROLS</h3>
+    <div class="legend-grid">
+      <div class="legend-row"><span class="legend-keys">8 / ↑ / W / SPACE</span><span class="legend-act">JUMP — leap over low rail barriers &amp; gaps</span></div>
+      <div class="legend-row"><span class="legend-keys">2 / ↓ / S</span><span class="legend-act">CROUCH — duck under high overhead beams</span></div>
+      <div class="legend-row"><span class="legend-keys">4 / ← / A</span><span class="legend-act">JUMP LEFT — side-hop to the left parallel rail (when present)</span></div>
+      <div class="legend-row"><span class="legend-keys">6 / → / D</span><span class="legend-act">JUMP RIGHT — side-hop to the right parallel rail (when present)</span></div>
+      <div class="legend-row"><span class="legend-keys">P / ESC</span><span class="legend-act">PAUSE</span></div>
+      <div class="legend-row"><span class="legend-keys">M</span><span class="legend-act">MUTE</span></div>
+    </div>
+    <button id="btn-legend-close" class="btn btn-primary btn-small">GOT IT</button>
   </div>
 </div>
 
@@ -63,10 +78,10 @@
 <div id="hud">
   <div class="hud-top">
     <div class="hud-score-box">
-      <div id="hud-score">0</div>
-      <div id="hud-best" class="hud-best">Best 0</div>
+      <div id="hud-dist">0m</div>
+      <div id="hud-best" class="hud-best">BEST: 0m</div>
     </div>
-    <div class="hud-coins"><span class="coin-dot"></span><span id="hud-coins">+0</span></div>
+    <div class="hud-speed" id="hud-speed">0 km/h</div>
     <button id="btn-mute-game" class="btn btn-icon btn-small" title="Audio">🔊</button>
   </div>
 </div>
@@ -77,14 +92,12 @@
     <h2 class="go-title">GAME OVER</h2>
     <div id="record-banner" class="record-banner">★ NEW BEST! ★</div>
     <div class="go-map" id="go-map-name"></div>
-    <div class="go-score" id="go-score">0</div>
+    <div class="go-score" id="go-score">0m</div>
     <div class="go-row">
-      <div class="go-stat"><span class="lbl">BEST SCORE</span><span id="go-best">0</span></div>
-      <div class="go-stat"><span class="lbl">COINS</span><span id="go-coins">+0</span></div>
+      <div class="go-stat"><span class="lbl">BEST DISTANCE</span><span id="go-best">0m</span></div>
     </div>
     <div class="go-btns">
       <button id="btn-retry" class="btn btn-primary">↻ PLAY AGAIN</button>
-      <button id="btn-double" class="btn btn-gold">DOUBLE COINS</button>
       <div class="go-row2">
         <button id="btn-go-maps" class="btn btn-ghost">TRACKS</button>
         <button id="btn-go-home" class="btn btn-ghost">HOME</button>
@@ -105,17 +118,16 @@
 <!-- ============ CONTROLLI TOUCH ============ -->
 <div id="touch-controls">
   <div class="tc-left">
-    <button id="tb-left" class="tc-btn" aria-label="Lean left"><span class="tc-ico">◀</span><span class="tc-key">LEAN</span></button>
-    <button id="tb-right" class="tc-btn" aria-label="Lean right"><span class="tc-ico">▶</span><span class="tc-key">LEAN</span></button>
+    <button id="tb-left" class="tc-btn" aria-label="Left rail"><span class="tc-ico">◀</span><span class="tc-key">RAIL</span></button>
+    <button id="tb-right" class="tc-btn" aria-label="Right rail"><span class="tc-ico">▶</span><span class="tc-key">RAIL</span></button>
   </div>
   <div class="tc-right">
-    <button id="tb-duck" class="tc-btn tc-small" aria-label="Duck"><span class="tc-ico">▼</span><span class="tc-key">DUCK</span></button>
+    <button id="tb-duck" class="tc-btn tc-small" aria-label="Crouch"><span class="tc-ico">▼</span><span class="tc-key">DUCK</span></button>
     <button id="tb-jump" class="tc-btn tc-big" aria-label="Jump"><span class="tc-ico">▲</span><span class="tc-key">JUMP</span></button>
   </div>
 </div>
 
 <div id="toast"></div>
-
-<script type="module" src="js__main.js?v=3"></script>
+<script type="module" src="js__main.js?v=17"></script>
 </body>
 </html>

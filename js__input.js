@@ -13,21 +13,45 @@ export class Input {
   }
 
   _bindKeyboard() {
+    // e.code = tasto fisico (funziona con NumLock ON/OFF); e.key = fallback
     const map = {
+      // LEAN / DODGE SINISTRA
       ArrowLeft: 'left', KeyA: 'left',
+      Numpad4: 'left', Numpad7: 'left', Numpad1: 'left',
+      // LEAN / DODGE DESTRA
       ArrowRight: 'right', KeyD: 'right',
-      ArrowUp: 'jump', Space: 'jump', KeyW: 'jump', Enter: 'jump', NumpadEnter: 'jump',
+      Numpad6: 'right', Numpad9: 'right', Numpad3: 'right',
+      // SALTO
+      ArrowUp: 'jump', Space: 'jump', KeyW: 'jump',
+      Enter: 'jump', NumpadEnter: 'jump', Numpad8: 'jump',
     };
+    // fallback su e.key per tastiere che riportano codici non standard
+    const keyMap = {
+      ArrowLeft: 'left', a: 'left', A: 'left',
+      ArrowRight: 'right', d: 'right', D: 'right',
+      ArrowUp: 'jump', ' ': 'jump', w: 'jump', W: 'jump',
+      Enter: 'jump', '8': 'jump',
+      '4': 'left', '6': 'right',
+      '7': 'left', '1': 'left', '9': 'right', '3': 'right',
+    };
+    const isDuckCode = (c) => c === 'ArrowDown' || c === 'KeyS' || c === 'Numpad2';
+    const isDuckKey = (k) => k === 'ArrowDown' || k === 's' || k === 'S' || k === '2';
     window.addEventListener('keydown', (e) => {
-      if (e.repeat) { if (map[e.code] === 'jump') e.preventDefault(); return; }
-      const a = map[e.code];
+      let a = map[e.code];
+      if (!a && e.key && keyMap[e.key] !== undefined) a = keyMap[e.key];
+      if (e.repeat) { if (a === 'jump') e.preventDefault(); return; }
+      if (a === 'duck' || isDuckCode(e.code) || isDuckKey(e.key)) {
+        e.preventDefault();
+        this.duckHeld = true;
+        this._emit('duck');
+        return;
+      }
       if (a) { e.preventDefault(); this._emit(a); }
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') { this.duckHeld = true; this._emit('duck'); }
       if (e.code === 'KeyP' || e.code === 'Escape') this._emit('pause');
       if (e.code === 'KeyM') this._emit('mute');
     });
     window.addEventListener('keyup', (e) => {
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') this.duckHeld = false;
+      if (isDuckCode(e.code) || isDuckKey(e.key)) this.duckHeld = false;
     });
   }
 

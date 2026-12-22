@@ -1,6 +1,6 @@
 // ============================================================
 // COASTER RUSH - configurazione centrale
-// Tracks, unlock costs, and gameplay settings
+// Tracks and gameplay settings (record mode: no coins, all tracks open)
 // ============================================================
 
 export const LEAN_MAX = 0.55;                   // massimo lean laterale sul rail (m)
@@ -13,18 +13,14 @@ export const GRAVITY = 30;
 export const JUMP_VELOCITY = 11.5;
 export const JUMP_APEX = (JUMP_VELOCITY * JUMP_VELOCITY) / (2 * GRAVITY); // ~2.2 m
 
-export const SCORE_PER_METER = 1;
-export const COIN_SCORE = 10;
-
 // ------------------------------------------------------------
-// TRACKS - one free + three unlockable with coins
+// TRACKS - all unlocked, pure record mode
 // ------------------------------------------------------------
 export const MAPS = [
   {
     id: 'classic',
     name: 'Azure Isles',
     tagline: 'Tropical cliffs, wind turbines and open sea',
-    cost: 0,
     theme: 'isles',
     // cielo / atmosfera costiera
     skyTop: 0x2f7fc4, skyBottom: 0xf7e0b0, skyMid: 0xa8d4ea,
@@ -36,7 +32,6 @@ export const MAPS = [
     railColor: 0x19c9ed, railGlow: 0x087b9b, tieColor: 0x344c55,
     rocketBody: 0xff4757, rocketAccent: 0xffd32a, rocketGlass: 0x9adfff,
     trailColor: 0xe7c28c, trailColor2: 0xd9e4e6,
-    coinColor: 0xffd700,
     particleColor: 0xd8d6c6,
     neonColors: [0xffe0b5, 0x9bb9c8, 0xe4e9e7, 0x7d9b78],
     // musica
@@ -47,7 +42,6 @@ export const MAPS = [
     id: 'neon',
     name: 'Neon Night',
     tagline: 'Electric violet, pink and blue',
-    cost: 100,
     theme: 'neon',
     skyTop: 0x172b42, skyBottom: 0x9b897f, skyMid: 0x526d7c,
     fogColor: 0x82939a, fogDensity: 0.0019,
@@ -57,7 +51,6 @@ export const MAPS = [
     railColor: 0x00e5ff, railGlow: 0xff2ea6, tieColor: 0x1a1030,
     rocketBody: 0xb14dff, rocketAccent: 0x00e5ff, rocketGlass: 0xd0a6ff,
     trailColor: 0xff2ea6, trailColor2: 0x00e5ff,
-    coinColor: 0xfff200,
     particleColor: 0xc77dff,
     neonColors: [0xff2ea6, 0x00e5ff, 0x9d4dff, 0x2effa8],
     music: { bpm: 124, root: 55, scale: 'minor', wave: 'sawtooth', leadWave: 'square', hat: true },
@@ -67,7 +60,6 @@ export const MAPS = [
     id: 'ice',
     name: 'Frozen Summit',
     tagline: 'Ice crystals, northern lights and snow',
-    cost: 300,
     theme: 'ice',
     skyTop: 0x527b99, skyBottom: 0xd7e2e7, skyMid: 0xa8c1d0,
     fogColor: 0xc5d5dc, fogDensity: 0.0022,
@@ -77,7 +69,6 @@ export const MAPS = [
     railColor: 0x7fd4ff, railGlow: 0x9dffb0, tieColor: 0x3a6a8a,
     rocketBody: 0xeaf6ff, rocketAccent: 0x2ec4ff, rocketGlass: 0xaef0ff,
     trailColor: 0x7df9ff, trailColor2: 0x9dffb0,
-    coinColor: 0xffe27a,
     particleColor: 0xbfefff,
     neonColors: [0x7df9ff, 0x9dffb0, 0xd0a6ff, 0xfff200],
     music: { bpm: 100, root: 60, scale: 'major', wave: 'triangle', leadWave: 'sine', hat: false },
@@ -87,7 +78,6 @@ export const MAPS = [
     id: 'space',
     name: 'Cosmic Park',
     tagline: 'Planets, stars and distant nebulae',
-    cost: 600,
     theme: 'space',
     skyTop: 0x101d31, skyBottom: 0x536778, skyMid: 0x293f55,
     fogColor: 0x536778, fogDensity: 0.0017,
@@ -97,7 +87,6 @@ export const MAPS = [
     railColor: 0xb07dff, railGlow: 0x41f0ff, tieColor: 0x241a4a,
     rocketBody: 0xe8eaff, rocketAccent: 0xff5ad0, rocketGlass: 0xffd0f0,
     trailColor: 0x9d5aff, trailColor2: 0x41f0ff,
-    coinColor: 0xffd700,
     particleColor: 0xff7ad9,
     neonColors: [0xff5ad0, 0x41f0ff, 0xb07dff, 0x7dffb0],
     music: { bpm: 118, root: 52, scale: 'minor', wave: 'sawtooth', leadWave: 'square', hat: true },
@@ -106,16 +95,6 @@ export const MAPS = [
 ];
 
 export function getMap(id) {
+  if (typeof id === 'number') return MAPS[id] || MAPS[0];
   return MAPS.find(m => m.id === id) || MAPS[0];
 }
-
-// ------------------------------------------------------------
-// Parametri ostacoli (scalati con la velocità per restare equi)
-// ------------------------------------------------------------
-export const OBSTACLE = {
-  minSpacing: 26,          // distanza minima tra file di ostacoli (m)
-  speedSpacingFactor: 0.9, // spacing extra in base alla velocità
-  maxSpacing: 60,
-  coinLineChance: 0.55,    // probabilità linea di monete tra ostacoli
-  coinArcChance: 0.3,      // arco di monete sopra buchi/ostacoli
-};

@@ -6,7 +6,13 @@
 // (la classe si chiama ancora Rocket per compatibilita' col codice)
 // ============================================================
 import * as THREE from 'three';
-import { makeGlowTexture } from './js__particles.js?v=2';
+import { makeGlowTexture } from './js__particles.js?v=5';
+import { GLTFLoader } from './vendor__three_addons/loaders/GLTFLoader.js?v=1';
+import { clone as cloneSkinned } from './vendor__three_addons/utils/SkeletonUtils.js?v=1';
+
+// Soldier.glb si carica una volta e viene riusato (clone scheletrico) a ogni run
+let _soldierGltf = null;
+let _soldierLoading = null;
 
 // texture di tessuto procedurale (trama/cotone)
 function fabricTexture() {
@@ -68,6 +74,78 @@ export class Rocket {
     this.trailTimer = 0;
     this._springs = {};
     this._build();
+
+    // pilota GLB (Soldier): gruppo separato, il modello procedurale resta di riserva
+    this.soldier = new THREE.Group();
+    this.group.add(this.soldier);
+    this.soldier.visible = false;
+    this.soldierReady = false;
+    this._mixer = null;
+    this._actRun = null;
+    this._actIdle = null;
+    this._initSoldier();
+  }
+
+  _initSoldier() {
+    if (_soldierGltf) { this._attachSoldier(_soldierGltf); return; }
+    if (_soldierLoading) return; // un'altra istanza e' gia' in caricamento
+    _soldierLoading = new GLTFLoader().load('Soldier.glb', (g) => {
+      _soldierGltf = g;
+      _soldierLoading = null;
+      this._attachSoldier(g);
+    }, undefined, () => { _soldierLoading = null; });
+  }
+
+  _attachSoldier(g) {
+    if (this.soldierReady) return;
+    const rig = cloneSkinned(g.scene);
+    this.soldier.add(rig);
+    // misure SchINATE reali: Box3.setFromObject non vede lo skinning,
+    // quindi si usa SkinnedMesh.computeBoundingBox (bone transforms)
+    rig.updateMatrixWorld(true);
+    rig.traverse(o => {
+      if (o.isSkinnedMesh) { o.skeleton.update(); o.computeBoundingBox(); }
+      else if (o.isMesh && o.geometry) o.geometry.computeBoundingBox();
+    });
+    const invRig = rig.matrixWorld.clone().invert();
+    const box = new THREE.Box3();
+    const m4 = new THREE.Matrix4();
+    rig.traverse(o => {
+      if (!(o.isMesh || o.isSkinnedMesh)) return;
+      const bb = o.isSkinnedMesh ? o.boundingBox : o.geometry.boundingBox;
+      if (bb && !bb.isEmpty()) {
+        m4.multiplyMatrices(invRig, o.matrixWorld);
+        box.union(bb.clone().applyMatrix4(m4));
+      }
+    });
+    // scala esatta: altezza umana 2.2 unita', stivali flush a y=0
+    const size = box.getSize(new THREE.Vector3());
+    const h = Math.max(0.01, size.y);
+    const sc = 2.2 / h;
+    rig.scale.setScalar(sc);
+    const c = box.getCenter(new THREE.Vector3());
+    rig.position.set(-c.x * sc, -box.min.y * sc, -c.z * sc);
+    // il modello guarda +Z: ruota di 180° per fronteggiare il rail (avanti = -Z)
+    rig.rotation.y = Math.PI;
+    rig.traverse(o => {
+      if (o.isMesh || o.isSkinnedMesh) { o.castShadow = true; o.receiveShadow = true; }
+    });
+    this._mixer = new THREE.AnimationMixer(rig);
+    const clips = g.animations || [];
+    const pick = (re) => clips.find(c => re.test(c.name));
+    // Idle + Run al 35%: movimento umano naturale (respiro, oscillazione spalle)
+    const runClip = pick(/run|sprint/i) || pick(/walk/i);
+    const idleClip = pick(/idle/i) || clips[0];
+    this._actRun = runClip ? this._mixer.clipAction(runClip) : null;
+    this._actIdle = idleClip ? this._mixer.clipAction(idleClip) : null;
+    if (this._actRun) { this._actRun.timeScale = 0.35; this._actRun.play(); this._actRun.weight = 0; }
+    if (this._actIdle) { this._actIdle.play(); this._actIdle.weight = 1; }
+    // le luci galleggiano sul gruppo esterno cosi' sopravvivono al modello
+    this.group.add(this.light); this.light.position.set(0, 2.0, 0.6);
+    this.group.add(this.grindLight); this.grindLight.position.set(0, 0.18, 0);
+    this.body.visible = false;
+    this.soldier.visible = true;
+    this.soldierReady = true;
   }
 
   _spr(name, k, d) {
@@ -84,9 +162,9 @@ export class Rocket {
     const fabric = (color, rough = 0.9) => new THREE.MeshStandardMaterial({
       color, roughness: rough, metalness: 0.02, map: fabTex,
     });
-    const metal = (color, rough = 0.34) => new THREE.MeshStandardMaterial({
+    const metal = (color, rough = 0.34) => new THREE.MeshPhysicalMaterial({
       color, metalness: 0.95, roughness: rough, map: brushTex,
-      envMapIntensity: 1.2,
+      envMapIntensity: 1.2, clearcoat: 0.35, clearcoatRoughness: 0.3,
     });
     const darkMetal = metal(0x39424b, 0.48);
     const accentMetal = metal(new THREE.Color(m.rocketAccent).multiplyScalar(0.85).getHex(), 0.4);
@@ -95,9 +173,10 @@ export class Rocket {
     const suitTrim = metal(0x9fb0ba, 0.42);
     const gloveMat = fabric(0x1b2229, 0.7);
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xeab98c, roughness: 0.75 });
-    const helmetMat = new THREE.MeshStandardMaterial({
+    const helmetMat = new THREE.MeshPhysicalMaterial({
       color: m.rocketAccent, metalness: 0.55, roughness: 0.3, map: brushTex,
       emissive: m.rocketAccent, emissiveIntensity: 0.12, envMapIntensity: 1.1,
+      clearcoat: 0.8, clearcoatRoughness: 0.15,
     });
     const visorMat = new THREE.MeshPhysicalMaterial({
       color: 0x14384a, metalness: 0.4, roughness: 0.08,
@@ -292,6 +371,10 @@ export class Rocket {
     this.light = new THREE.PointLight(m.trailColor, 0.9, 14, 1.8);
     this.light.position.set(0, 2.0, 0.6);
     this.body.add(this.light);
+    // PointLight magnetica sotto gli scarponi: luccica mentre si struscia il rail
+    this.grindLight = new THREE.PointLight(0x7df9ff, 0, 8, 2.0);
+    this.grindLight.position.set(0, 0.18, 0);
+    this.body.add(this.grindLight);
 
     // ombra finta: blob scuro sotto (aiuta a leggere l'altezza)
     const blobTex = this._blobTexture();
@@ -322,14 +405,20 @@ export class Rocket {
     const g = this.group;
     const safeDt = Math.min(dt, 0.05);
     const k = 1 - Math.exp(-16 * safeDt);
+    if (!this.soldierReady && _soldierGltf) this._attachSoldier(_soldierGltf);
 
-    // Position is evaluated in the rail's own moving frame.
+    // ---- rail multipli: il pilota e' SEMPRE in piedi sopra il rail ----
+    // lateral = offset laterale continuo (0/+-3, interpolato nel side-hop)
+    const lateral = opts.lateral !== undefined ? opts.lateral : (opts.laneX || 0);
+    const hopY = opts.hopY || 0;
+    const SURF = 0.02; // CY(-0.20) + R_TUBE(0.22): superficie di grind sopra il piano
     const zAxis = frame.tan.clone().normalize();
-    const xAxis = new THREE.Vector3().crossVectors(frame.up, zAxis).normalize();
-    const yAxis = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
+    const yAxis = frame.up.clone().normalize(); // "up" del pilota = verticale del rail
+    const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
+    this._radial = yAxis;
     g.position.copy(frame.pos)
-      .addScaledVector(xAxis, opts.laneX || 0)
-      .addScaledVector(yAxis, opts.jumpY || 0);
+      .addScaledVector(frame.right, lateral)
+      .addScaledVector(yAxis, SURF + (opts.jumpY || 0) + hopY);
     g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis));
 
     // roll per curva (rail bank)
@@ -339,24 +428,17 @@ export class Rocket {
     const sn = opts.speedNorm;
     const t = opts.t;
 
-    // ---- orientamento corpo ----
-    // rollio laterale nel lean + contro-roll con la curva
-    const targetRoll = THREE.MathUtils.clamp(-opts.laneVel * 0.5, -0.65, 0.65) + frame.bank * 0.35;
+    // ---- orientamento corpo (fisica pulita, niente rotazioni robotiche) ----
+    // rollio laterale: max +-0.18 rad durante il side-hop + contro-roll con la curva
+    const targetRoll = THREE.MathUtils.clamp(-opts.laneVel * 0.05, -0.18, 0.18) + frame.bank * 0.3;
     this.body.rotation.z += (targetRoll - this.body.rotation.z) * (1 - Math.exp(-10 * safeDt));
-    // beccheggio: trollo in avanti, flatten in duck, tuck in aria
-    const targetPitch = opts.duck ? 0.62
-      : (airborne ? THREE.MathUtils.clamp(-opts.vy * 0.03, -0.4, 0.35) : 0.24);
-    this.body.rotation.x += (THREE.MathUtils.clamp(targetPitch, -0.4, 0.65) - this.body.rotation.x) * (1 - Math.exp(-8 * safeDt));
-    // CACCIA!: salto = giro di 360° sul asse verticale del corpo.
-    // vy va da +JV a -JV: progress 0..1 -> angolo 0..2PI, completato al landing.
-    if (airborne) {
-      const JV = 11.5;
-      const prog = THREE.MathUtils.clamp(0.5 - (opts.vy || 0) / (2 * JV), 0, 1);
-      this.body.rotation.y = prog * Math.PI * 2;
-    } else {
-      this.body.rotation.y *= 1 - Math.min(1, safeDt * 14);
-      if (Math.abs(this.body.rotation.y) < 0.01) this.body.rotation.y = 0;
-    }
+    // beccheggio: trollo naturale, pitch 0.28 in duck, tilt 0.15 in salto
+    const targetPitch = opts.duck ? 0.28
+      : (airborne ? 0.15 : 0.18);
+    this.body.rotation.x += (THREE.MathUtils.clamp(targetPitch, -0.3, 0.4) - this.body.rotation.x) * (1 - Math.exp(-8 * safeDt));
+    // niente piu' giro vitale a 360°: l'atterraggio e' un ritorno morbido
+    this.body.rotation.y *= 1 - Math.min(1, safeDt * 10);
+    if (Math.abs(this.body.rotation.y) < 0.01) this.body.rotation.y = 0;
     // spostamento del baricentro (peso) contro il lean
     const targetShiftX = THREE.MathUtils.clamp(-opts.laneVel * 0.06, -0.12, 0.12);
     this.body.position.x += (targetShiftX - this.body.position.x) * k;
@@ -364,8 +446,8 @@ export class Rocket {
     const ph = t * (9 + sn * 7);
     const bobTarget = airborne ? 0 : Math.abs(Math.sin(ph)) * 0.07;
     this.body.position.y += (bobTarget - this.body.position.y) * k;
-    // squash: grip normale / aero-crouch in duck
-    const targetSquash = opts.duck ? 0.52 : (airborne ? 1.0 : 0.92);
+    // squash: grip normale / crouch da snowboarder in duck (1.0 -> 0.58)
+    const targetSquash = opts.duck ? 0.58 : (airborne ? 1.0 : 0.92);
     this.body.scale.y += (targetSquash - this.body.scale.y) * (1 - Math.exp(-12 * safeDt));
 
     // ---- gambe: piega dinamica (piu' piegate in curva e in aria) ----
@@ -425,6 +507,12 @@ export class Rocket {
     }
     if (this.thrusters.length) this.thrusters[0].material.emissiveIntensity = thrust * 1.6;
     this.light.intensity = 0.6 + sn * 0.9 + (airborne ? 0.5 : 0);
+    // luccichìo della luce di grind: solo a contatto col rail
+    if (!airborne) {
+      this.grindLight.intensity = 2.2 + sn * 2.4 + Math.random() * 1.6;
+    } else {
+      this.grindLight.intensity = Math.max(0, this.grindLight.intensity - safeDt * 14);
+    }
 
     // ---- scie particellari ----
     this.trailTimer -= safeDt;
@@ -434,28 +522,36 @@ export class Rocket {
       const jitter = 0.25;
       const emit = (ox, oy, oz, color, size, life) => {
         this.particles.spawn(
-          g.position.x + back.x + frame.right.x * ox + frame.up.x * oy,
-          g.position.y + 0.2 + back.y + frame.up.y * oy,
-          g.position.z + back.z + frame.right.z * ox + frame.up.z * oz,
+          g.position.x + back.x + frame.right.x * ox + this._radial.x * oy,
+          g.position.y + 0.15 + back.y + this._radial.y * oy,
+          g.position.z + back.z + frame.right.z * ox + this._radial.z * oy,
           -frame.tan.x * 6 + (Math.random() - 0.5) * jitter,
           -frame.tan.y * 6 + (Math.random() - 0.5) * jitter + 1,
           -frame.tan.z * 6 + (Math.random() - 0.5) * jitter,
           color, size, life, 0, 2
         );
       };
-      // Scintille magnetiche sotto gli scarponi da grind.
+      // Scintille magnetiche sotto gli scarponi da grind: fontana densa
+      // (~360/s), gravita', velocita' ereditata, colore bianco->giallo->rosso
       if (!airborne) {
+        const SPARK_COLS = [0xfff8dc, 0xffe9a8, 0xffc46b, 0xff8a2a, 0xff4a1a];
         for (const sx of [-0.26, 0.26]) {
-          this.particles.spawn(
-            g.position.x + frame.right.x * sx,
-            g.position.y + 0.06,
-            g.position.z + frame.right.z * sx,
-            -frame.tan.x * (4 + sn * 7) + frame.right.x * sx * 1.6 + (Math.random() - 0.5) * 2,
-            -frame.tan.y * (4 + sn * 7) + 1.5 + Math.random() * 2,
-            -frame.tan.z * (4 + sn * 7) + frame.right.z * sx * 1.6 + (Math.random() - 0.5) * 2,
-            Math.random() < 0.5 ? 0x7df9ff : 0xffc46b,
-            0.32 + Math.random() * 0.3, 0.22 + Math.random() * 0.2, 9, 2
-          );
+          for (let k = 0; k < 3; k++) {
+            const roll = Math.random();
+            const col = SPARK_COLS[roll < 0.3 ? 0 : roll < 0.55 ? 1 : roll < 0.78 ? 2 : roll < 0.93 ? 3 : 4];
+            // punto di contatto stivolo/rail: appena dentro la superficie, lato boot
+            const sp = 1.5 + Math.random() * 3.2;
+            this.particles.spawn(
+              g.position.x + frame.right.x * sx + this._radial.x * -0.05,
+              g.position.y + this._radial.y * -0.05,
+              g.position.z + frame.right.z * sx + this._radial.z * -0.05,
+              -frame.tan.x * (4 + sn * 8) + frame.right.x * sx * (1.5 + Math.random()) + this._radial.x * sp + (Math.random() - 0.5) * 3,
+              -frame.tan.y * (4 + sn * 8) + this._radial.y * sp + (Math.random() - 0.5) * 3,
+              -frame.tan.z * (4 + sn * 8) + frame.right.z * sx * (1.5 + Math.random()) + this._radial.z * sp + (Math.random() - 0.5) * 3,
+              col,
+              0.05 + Math.random() * 0.07, 0.3 + Math.random() * 0.45, 12 + Math.random() * 6, 1.6
+            );
+          }
         }
         emit(0, 0.1, 0, 0xffffff, 0.35 + sn * 0.2, 0.2);
       } else {
@@ -463,20 +559,34 @@ export class Rocket {
         for (const sx of [-0.2, 0.2]) {
           this.particles.spawn(
             g.position.x + frame.right.x * sx - frame.tan.x * 0.5,
-            g.position.y - 0.5 + frame.up.y * -0.5,
+            g.position.y - this._radial.y * 0.5 - frame.tan.y * 0.5,
             g.position.z + frame.right.z * sx - frame.tan.z * 0.5,
             -frame.tan.x * 9 + (Math.random() - 0.5) * 2,
-            -frame.tan.y * 9 + (Math.random() - 0.5) * 2 - 2,
+            -frame.tan.y * 9 + (Math.random() - 0.5) * 2 - this._radial.y * 2,
             -frame.tan.z * 9 + (Math.random() - 0.5) * 2,
             Math.random() < 0.5 ? this.map.rocketAccent : 0xffe9a8,
-            0.5 + sn * 0.3, 0.3 + Math.random() * 0.15, 2, 3
+            0.3 + sn * 0.18, 0.3 + Math.random() * 0.15, 2, 3
           );
         }
       }
       if (sn > 0.4 && Math.random() < 0.4) {
         emit((Math.random() - 0.5) * 0.8, 1.2 + Math.random(), 0,
-          this.map.neonColors[Math.floor(Math.random() * 4)], 0.5, 0.4);
+          this.map.neonColors[Math.floor(Math.random() * 4)], 0.28, 0.4);
       }
+    }
+
+    // ---- pilota GLB: mixer scheletrico + secondarie ereditate dal corpo ----
+    if (this.soldierReady && this._mixer) {
+      this._mixer.update(safeDt);
+      // blend idle/run: la camminata al 35% dà vita naturale (respiro, peso)
+      const runW = airborne ? 0.12 : Math.min(0.55, 0.18 + sn * 0.5);
+      if (this._actRun) this._actRun.weight += (runW - this._actRun.weight) * k;
+      if (this._actIdle) this._actIdle.weight += ((1 - runW) - this._actIdle.weight) * k;
+      this.soldier.position.copy(this.body.position);
+      this.soldier.rotation.z = this.body.rotation.z;
+      this.soldier.rotation.x = this.body.rotation.x * 0.6;
+      // crouch da surf: schiacciamento verticale durante il duck
+      this.soldier.scale.y += (this.body.scale.y - this.soldier.scale.y) * k;
     }
 
     // blob ombra: proiettato sul rail sotto
@@ -493,8 +603,8 @@ export class Rocket {
   // esplosione all'impatto
   explode(particles) {
     const p = this.group.position;
-    particles.burst(p, 60, this.map.trailColor, 14, 2.2, 0.9, 8);
-    particles.burst(p, 40, 0xffffff, 10, 1.6, 0.7, 6);
-    particles.burst(p, 30, this.map.trailColor2, 12, 1.8, 1.0, 7);
+    particles.burst(p, 60, this.map.trailColor, 14, 0.5, 0.9, 8);
+    particles.burst(p, 40, 0xffffff, 10, 0.4, 0.7, 6);
+    particles.burst(p, 30, this.map.trailColor2, 12, 0.45, 1.0, 7);
   }
 }
